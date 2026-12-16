@@ -15,6 +15,7 @@ const SUBJECT = (process.env.VAPID_SUBJECT || 'mailto:contact@labonnealerte.fr')
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPO_TIMEOUT_MS = 10_000;
+const BADGE_MAX = 999;
 
 const enabled = Boolean(PUBLIC_KEY && PRIVATE_KEY);
 if (enabled) {
@@ -67,6 +68,40 @@ async function sendOne(row, payload, deps = {}) {
   }
 }
 
+/**
+ * Message Expo. `badge` (pastille rouge de l'icône iOS) n'est posé que si deliverRows a pu
+ * incrémenter le compteur de l'appareil : sans lui, iOS laisse l'icône telle quelle.
+ */
+function expoMessage(row, payload) {
+  const msg = { to: row.endpoint, title: payload.title, body: payload.body, data: { url: payload.url } };
+  if (Number.isInteger(row.badge) && row.badge >= 0) msg.badge = row.badge;
+  return msg;
+}
+
+/**
+ * Pastille iOS : +1 sur le compteur de chaque appareil Expo visé (une requête), renvoie
+ * id → valeur. L'app remet ce compteur à son vrai nombre d'alertes non vues à chaque
+ * ouverture (POST /api/push/badge-expo). badge_count NULL = appareil jamais recalé (app
+ * antérieure, incapable d'effacer la pastille) : aucun badge envoyé. Échec SQL : envoi sans
+ * badge, jamais bloquant.
+ */
+async function bumpBadges(expoIds, db) {
+  const out = new Map();
+  if (!expoIds.length) return out;
+  try {
+    const { rows } = await db.query(
+      `UPDATE push_subscriptions SET badge_count = LEAST(badge_count + 1, ${BADGE_MAX})
+        WHERE id = ANY($1) AND kind = 'expo' AND badge_count IS NOT NULL
+        RETURNING id, badge_count`,
+      [expoIds]
+    );
+    for (const r of rows || []) out.set(r.id, Number(r.badge_count));
+  } catch (err) {
+    console.error('[webpush] compteur de pastille :', err.message);
+  }
+  return out;
+}
+
 async function sendExpo(row, payload, fetchImpl) {
   let res;
   let json = null;
@@ -74,7 +109,7 @@ async function sendExpo(row, payload, fetchImpl) {
     res = await fetchImpl(EXPO_PUSH_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ to: row.endpoint, title: payload.title, body: payload.body, data: { url: payload.url } }),
+      body: JSON.stringify(expoMessage(row, payload)),
       signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
     });
     json = await res.json().catch(() => null);
@@ -98,6 +133,8 @@ async function sendExpo(row, payload, fetchImpl) {
 async function deliverRows(rows, info, deps = {}) {
   if (rows.length === 0) return { sent: 0, failed: 0, removed: 0 };
   const payload = buildPayload(info);
+  const badges = await bumpBadges(rows.filter((r) => r.kind === 'expo').map((r) => r.id), deps.pool || pool);
+  if (badges.size) rows = rows.map((r) => (badges.has(r.id) ? { ...r, badge: badges.get(r.id) } : r));
   let sent = 0;
   let failed = 0;
   const dead = [];
@@ -170,5 +207,5 @@ async function sendToSubscriber(subscriberId, info = {}) {
 module.exports = {
   isEnabled, publicKey, sendToSource, sendToSourceParams, sendToSubscriber,
   // Exposés pour les tests (dépendances injectées, aucun envoi réel).
-  _sendOne: sendOne, _deliverRows: deliverRows, _buildPayload: buildPayload, EXPO_PUSH_URL,
+  _sendOne: sendOne, _deliverRows: deliverRows, _buildPayload: buildPayload, _expoMessage: expoMessage, EXPO_PUSH_URL, BADGE_MAX,
 };

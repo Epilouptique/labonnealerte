@@ -4,11 +4,12 @@
 //   POST /api/push/unsubscribe → supprime un abonnement (par endpoint)
 //   POST /api/push/subscribe-expo   → enregistre le jeton Expo de l'app iOS (kind 'expo')
 //   POST /api/push/unsubscribe-expo → supprime ce jeton (par endpoint + compte)
+//   POST /api/push/badge-expo       → l'app recale la pastille iOS (alertes non vues)
 
 const express = require('express');
 const { pool } = require('../db');
 const { authenticate } = require('../sessions');
-const { publicKey, isEnabled } = require('../webpush');
+const { publicKey, isEnabled, BADGE_MAX } = require('../webpush');
 
 const router = express.Router();
 
@@ -99,6 +100,29 @@ router.post('/push/subscribe-expo', async (req, res) => {
     return res.status(200).json({ ok: true });
   } catch (err) {
     console.error('[push] Erreur POST /subscribe-expo :', err.message);
+    return res.status(503).json({ error: 'Service indisponible' });
+  }
+});
+
+// Pastille de l'icône iOS : l'app envoie son nombre d'alertes non vues (ouverture, lecture) ;
+// le prochain push repart de cette valeur + 1. Seul le jeton de CE compte est touché.
+router.post('/push/badge-expo', async (req, res) => {
+  const { token, expo_token: expoToken } = req.body || {};
+  const count = Number((req.body || {}).count);
+  if (!isExpoToken(expoToken)) return res.status(400).json({ error: 'Jeton Expo invalide' });
+  if (!Number.isInteger(count) || count < 0) return res.status(400).json({ error: 'Compteur invalide' });
+
+  try {
+    const auth = await authenticate(token);
+    if (!auth) return res.status(401).json({ error: 'Session invalide ou expirée' });
+    const r = await pool.query(
+      `UPDATE push_subscriptions SET badge_count = $3
+        WHERE endpoint = $1 AND subscriber_id = $2 AND kind = 'expo'`,
+      [expoToken, auth.id, Math.min(count, BADGE_MAX)]
+    );
+    return res.status(200).json({ ok: true, updated: r.rowCount || 0 });
+  } catch (err) {
+    console.error('[push] Erreur POST /badge-expo :', err.message);
     return res.status(503).json({ error: 'Service indisponible' });
   }
 });

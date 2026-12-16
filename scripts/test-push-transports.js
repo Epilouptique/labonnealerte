@@ -117,7 +117,7 @@ function captureErrors(run) {
 
   await t('deliverRows : comptes et purge commune des deux transports', async () => {
     const deleted = [];
-    const pool = { query: async (sql, params) => { deleted.push({ sql, params }); return { rows: [] }; } };
+    const pool = { query: async (sql, params) => { if (/^DELETE/.test(sql)) deleted.push({ sql, params }); return { rows: [] }; } };
     const f = async (url, init) => {
       const to = JSON.parse(init.body).to;
       const dead = to.includes('Dead');
@@ -142,6 +142,33 @@ function captureErrors(run) {
     const r = await wp._deliverRows([webRow, expoRow], {}, { webpush: spy, webEnabled: false, fetch: f, pool: { query: async () => ({ rows: [] }) } });
     assert.deepStrictEqual(r, { sent: 1, failed: 0, removed: 0 });
     assert.strictEqual(spy.calls.length, 0);
+  });
+
+  await t('pastille : +1 par appareil Expo, badge transmis à Expo, lignes web intactes', async () => {
+    const sqls = [];
+    const pool = { query: async (sql, params) => {
+      sqls.push({ sql, params });
+      return /^UPDATE/.test(sql) ? { rows: [{ id: 2, badge_count: 3 }] } : { rows: [] };
+    } };
+    const f = fetchSpy(200, { data: { status: 'ok' } });
+    const r = await wp._deliverRows([webRow, expoRow], { name: 'A' }, { webpush: webSpy(), webEnabled: true, fetch: f, pool });
+    assert.deepStrictEqual(r, { sent: 2, failed: 0, removed: 0 });
+    assert.ok(/badge_count \+ 1/.test(sqls[0].sql));
+    assert.deepStrictEqual(sqls[0].params[0], [2]);
+    assert.strictEqual(JSON.parse(f.calls[0].init.body).badge, 3);
+  });
+
+  await t('pastille : échec SQL = push envoyé sans badge', async () => {
+    const pool = { query: async () => { throw new Error('db down'); } };
+    const f = fetchSpy(200, { data: { status: 'ok' } });
+    const { r } = await captureErrors(() => wp._deliverRows([expoRow], {}, { fetch: f, pool }));
+    assert.deepStrictEqual(r, { sent: 1, failed: 0, removed: 0 });
+    assert.ok(!('badge' in JSON.parse(f.calls[0].init.body)));
+  });
+
+  await t('pastille : expoMessage ignore une valeur non entière', () => {
+    assert.ok(!('badge' in wp._expoMessage({ ...expoRow, badge: 'x' }, PAYLOAD)));
+    assert.strictEqual(wp._expoMessage({ ...expoRow, badge: 0 }, PAYLOAD).badge, 0);
   });
 
   await t('route : format du jeton Expo', () => {

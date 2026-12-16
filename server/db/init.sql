@@ -5182,3 +5182,13 @@ END $$;
 -- Réversible d'un seul UPDATE (enabled = true) si Datadog réexpose un statut structuré
 -- avec niveau de gravité. Ligne et source_states CONSERVÉS. Idempotent.
 UPDATE sources SET enabled = false WHERE id = 'statut-datadog' AND enabled = true;
+
+-- ============================================================================
+-- Pastille rouge de l'icône iOS (2026-12-16). Compteur par appareil Expo :
+-- +1 à chaque push (webpush.bumpBadges, envoyé en `badge` à Expo/APNs), recalé
+-- sur le vrai nombre d'alertes non vues par l'app (POST /api/push/badge-expo).
+-- NULL = appareil jamais recalé (app iOS antérieure, qui ne sait pas effacer
+-- la pastille) : aucun badge ne lui est envoyé. Lignes 'web' : inutilisée
+-- (Android gère sa pastille localement). Idempotent, additif.
+-- ============================================================================
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS badge_count INT;

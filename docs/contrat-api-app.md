@@ -246,6 +246,7 @@ Remarque : `DELETE` avec un corps JSON fonctionne, car `express.json()` le lit. 
 | POST | `/api/push/unsubscribe` | S | `{ endpoint }` | `{ ok:true }` | 400, 401, 503 | server/routes/push.js:49-66 |
 | POST | `/api/push/subscribe-expo` | S | `{ token, expo_token }` | `{ ok:true }`. Upsert sur `endpoint` | 400 format invalide, 401 session, 503 indispo | server/routes/push.js:79-104 |
 | POST | `/api/push/unsubscribe-expo` | S | `{ token, expo_token }` | `{ ok:true }` | 400 format invalide, 401 session, 503 indispo | server/routes/push.js:107-124 |
+| POST | `/api/push/badge-expo` | S | `{ token, expo_token, count }` (entier ≥ 0, plafonné à 999) | `{ ok:true, updated }` | 400 jeton ou compteur invalide, 401 session, 503 indispo | server/routes/push.js (pastille iOS : le prochain push Expo envoie `badge` = count + 1) |
 
 Routes iOS (IOS-02) : `expo_token` = `ExponentPushToken[...]` ou `ExpoPushToken[...]`. Stockage : `push_subscriptions` avec `kind = 'expo'`, `endpoint` = le jeton, `p256dh` et `auth` NULL ; upsert sur `endpoint`. Charge utile envoyée : `{ title, body, data: { url } }`, **sans `source_id`** : l'id de source se lit dans `url` (`/source/<id>/statut`).
 
