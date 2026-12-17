@@ -463,21 +463,26 @@ router.get('/app/forum/topics/:slug', async (req, res) => {
   try {
     const t = await pool.query(
       `SELECT ft.id, ft.slug, ft.title, ft.category, ft.reply_count, ft.last_reply_at, ft.locked, ft.hidden,
+              ft.author_subscriber_id, au.email AS author_email,
               ft.source_id, s.forum_slug AS source_slug, s.name AS source_name,
               CASE WHEN au.id IS NULL THEN 'Membre supprimé' ELSE COALESCE(au.display_name, 'Membre') END AS author, au.pseudo AS author_pseudo
          FROM forum_topics ft
          LEFT JOIN subscribers au ON au.id = ft.author_subscriber_id
          LEFT JOIN sources s ON s.id = ft.source_id
         WHERE ft.slug = $1`, [slug]);
-    if (!t.rows.length || t.rows[0].hidden) return res.status(404).json({ error: 'Sujet introuvable' });
+    // Sujet bac à sable du relecteur des stores : masqué des listes, lisible par lien direct
+    // (même règle que la page HTML de server/routes/forum.js).
+    const sandboxTopic = t.rows.length > 0 && t.rows[0].hidden && reviewer.isReviewerEmail(t.rows[0].author_email);
+    if (!t.rows.length || (t.rows[0].hidden && !sandboxTopic)) return res.status(404).json({ error: 'Sujet introuvable' });
     const topic = t.rows[0];
     const p = await pool.query(
       `SELECT fp.id, fp.body, fp.created_at,
               CASE WHEN s.id IS NULL THEN 'Membre supprimé' ELSE COALESCE(s.display_name, 'Membre') END AS author, s.pseudo AS author_pseudo
          FROM forum_posts fp LEFT JOIN subscribers s ON s.id = fp.author_subscriber_id
-        WHERE fp.topic_id = $1 AND fp.hidden = false
+        WHERE fp.topic_id = $1
+          AND (fp.hidden = false OR ($4::boolean AND fp.author_subscriber_id = $5))
         ORDER BY fp.created_at ASC LIMIT $2 OFFSET $3`,
-      [topic.id, FORUM_POSTS_PER_PAGE + 1, (page - 1) * FORUM_POSTS_PER_PAGE]);
+      [topic.id, FORUM_POSTS_PER_PAGE + 1, (page - 1) * FORUM_POSTS_PER_PAGE, sandboxTopic, topic.author_subscriber_id]);
     res.set('Cache-Control', 'public, max-age=15');
     return res.status(200).json({
       topic: forumTopic(topic),

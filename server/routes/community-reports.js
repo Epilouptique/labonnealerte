@@ -23,6 +23,17 @@ const { distanceKm } = require('../sources/lib/geo-distance');
 const ugc = require('../ugc');
 const { sendCommunityReportSpotNotification } = require('../mailer');
 const { getType } = require('../community-types');
+const reviewer = require('../reviewer');
+
+// Signalements du compte relecteur des stores : visibles de leur seul auteur, jamais
+// rejoints ni montrés aux autres abonnés (données de test hors du flux public).
+// $n = adresse du relecteur normalisée, '' si la fonction est inactive (ne filtre rien).
+function notReviewerReport(alias, emailParam) {
+  return `NOT EXISTS (SELECT 1 FROM subscribers rv
+                       WHERE rv.id = ${alias}.author_subscriber_id AND ${emailParam} <> ''
+                         AND lower(rv.email) = ${emailParam})`;
+}
+function reviewerParam() { return reviewer.isEnabled() ? reviewer.reviewerEmail() : ''; }
 
 const router = express.Router();
 
@@ -76,8 +87,9 @@ router.get('/community-reports', async (req, res) => {
                       WHERE sp.report_id = r.id AND sp.subscriber_id = $1) AS spotted,
               COALESCE(r.author_subscriber_id = $1, false) AS is_author
          FROM community_reports r
-        WHERE r.type = $2 AND r.status = 'active'`,
-      [auth.id, cfg.id]
+        WHERE r.type = $2 AND r.status = 'active'
+          AND (r.author_subscriber_id = $1 OR ${notReviewerReport('r', '$3')})`,
+      [auth.id, cfg.id, reviewerParam()]
     );
     if (!rows.length) return res.json([]);
 
@@ -136,13 +148,15 @@ router.post('/community-reports', async (req, res) => {
       const existing = insee
         ? await pool.query(
             `SELECT ${REPORT_COLUMNS} FROM community_reports r
-              WHERE r.type = $1 AND r.status = 'active' AND r.commune_insee = $2 LIMIT 1`,
-            [cfg.id, insee.insee])
+              WHERE r.type = $1 AND r.status = 'active' AND r.commune_insee = $2
+                AND (r.author_subscriber_id = $3 OR ${notReviewerReport('r', '$4')}) LIMIT 1`,
+            [cfg.id, insee.insee, auth.id, reviewerParam()])
         : await pool.query(
             `SELECT ${REPORT_COLUMNS} FROM community_reports r
               WHERE r.type = $1 AND r.status = 'active' AND r.commune_insee IS NULL
-                AND lower(r.commune_nom) = lower($2) LIMIT 1`,
-            [cfg.id, coords.nom]);
+                AND lower(r.commune_nom) = lower($2)
+                AND (r.author_subscriber_id = $3 OR ${notReviewerReport('r', '$4')}) LIMIT 1`,
+            [cfg.id, coords.nom, auth.id, reviewerParam()]);
 
       if (existing.rows.length) {
         const report = existing.rows[0];

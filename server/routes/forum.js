@@ -18,6 +18,7 @@ const { validateForumTitle, validateForumBody, hashIp } = require('../ugc');
 const { clientIp } = require('../profile-autofill');
 const mailer = require('../mailer');
 const { footerHtml } = require('../pages');
+const reviewer = require('../reviewer');
 
 const router = express.Router();
 
@@ -509,21 +510,25 @@ router.get('/forum/t/:slug', async (req, res) => {
               ft.source_id, ft.deck_id,
               s.forum_slug AS source_slug, c.forum_slug AS deck_slug,
               c.share_token AS deck_token, c.owner_subscriber_id AS deck_owner,
+              ft.author_subscriber_id, au.email AS author_email,
               CASE WHEN au.id IS NULL THEN 'Membre supprimé' ELSE COALESCE(au.display_name, 'Membre') END AS author, au.pseudo AS author_pseudo, ft.created_at
          FROM forum_topics ft
          LEFT JOIN subscribers au ON au.id = ft.author_subscriber_id
          LEFT JOIN sources s ON s.id = ft.source_id
          LEFT JOIN collections c ON c.id = ft.deck_id
         WHERE ft.slug = $1`, [slug]);
-    if (!t.rows.length || t.rows[0].hidden) return html404(res, 'Sujet introuvable.');
+    // Sujet bac à sable du relecteur : masqué des listes, lisible par lien direct.
+    const sandboxTopic = t.rows.length > 0 && t.rows[0].hidden && reviewer.isReviewerEmail(t.rows[0].author_email);
+    if (!t.rows.length || (t.rows[0].hidden && !sandboxTopic)) return html404(res, 'Sujet introuvable.');
     const topic = t.rows[0];
     const p = await pool.query(
       `SELECT fp.id, fp.body, fp.created_at,
               CASE WHEN s.id IS NULL THEN 'Membre supprimé' ELSE COALESCE(s.display_name, 'Membre') END AS author, s.pseudo AS author_pseudo
          FROM forum_posts fp LEFT JOIN subscribers s ON s.id = fp.author_subscriber_id
-        WHERE fp.topic_id = $1 AND fp.hidden = false
+        WHERE fp.topic_id = $1
+          AND (fp.hidden = false OR ($4::boolean AND fp.author_subscriber_id = $5))
         ORDER BY fp.created_at ASC LIMIT $2 OFFSET $3`,
-      [topic.id, POSTS_PER_PAGE, (page_ - 1) * POSTS_PER_PAGE]);
+      [topic.id, POSTS_PER_PAGE, (page_ - 1) * POSTS_PER_PAGE, sandboxTopic, topic.author_subscriber_id]);
 
     // Mentions : UNE résolution pour toute la page (3 requêtes au total, quel que soit
     // le nombre de messages et de @slug qu'ils contiennent).
@@ -814,16 +819,20 @@ router.post('/forum/t', async (req, res) => {
   }
 
   const slug = slugify(title.value);
+  // Compte relecteur des stores : le sujet est enregistré MASQUÉ (absent de toutes les
+  // listes), mais sa page reste lisible par lien direct pour que le relecteur voie son
+  // sujet. Les données de test ne polluent donc jamais le forum public.
+  const sandbox = reviewer.isReviewerEmail(auth.email);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const t = await client.query(
-      `INSERT INTO forum_topics (category, title, slug, author_subscriber_id, source_id, deck_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, slug`,
-      [category, title.value, slug, auth.id, sourceId, deckId]);
+      `INSERT INTO forum_topics (category, title, slug, author_subscriber_id, source_id, deck_id, hidden)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, slug`,
+      [category, title.value, slug, auth.id, sourceId, deckId, sandbox]);
     await client.query(
-      `INSERT INTO forum_posts (topic_id, author_subscriber_id, body) VALUES ($1, $2, $3)`,
-      [t.rows[0].id, auth.id, body.value]);
+      `INSERT INTO forum_posts (topic_id, author_subscriber_id, body, hidden) VALUES ($1, $2, $3, $4)`,
+      [t.rows[0].id, auth.id, body.value, sandbox]);
     await client.query('COMMIT');
     res.status(201).json({ slug: t.rows[0].slug, url: `/forum/t/${t.rows[0].slug}` });
   } catch (err) {
@@ -851,17 +860,26 @@ router.post('/forum/t/:id/reply', async (req, res) => {
     const t = await client.query(
       `SELECT id, title, slug, locked, hidden, author_subscriber_id
          FROM forum_topics WHERE id = $1 FOR UPDATE`, [topicId]);
-    if (!t.rows.length || t.rows[0].hidden) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Sujet introuvable' }); }
+    // Relecteur : ses messages sont enregistrés masqués ; il peut répondre dans son
+    // propre sujet masqué (bac à sable), jamais dans un autre sujet masqué.
+    const sandbox = reviewer.isReviewerEmail(auth.email);
+    const ownSandboxTopic = sandbox && t.rows.length && t.rows[0].author_subscriber_id === auth.id;
+    if (!t.rows.length || (t.rows[0].hidden && !ownSandboxTopic)) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Sujet introuvable' }); }
     if (t.rows[0].locked) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Sujet verrouillé' }); }
 
     await client.query(
-      `INSERT INTO forum_posts (topic_id, author_subscriber_id, body) VALUES ($1, $2, $3)`,
-      [topicId, auth.id, body.value]);
-    await client.query(
-      `UPDATE forum_topics SET last_reply_at = NOW(), reply_count = reply_count + 1 WHERE id = $1`,
-      [topicId]);
+      `INSERT INTO forum_posts (topic_id, author_subscriber_id, body, hidden) VALUES ($1, $2, $3, $4)`,
+      [topicId, auth.id, body.value, sandbox]);
+    // Une réponse masquée du relecteur ne fait pas remonter un sujet public.
+    if (!sandbox || ownSandboxTopic) {
+      await client.query(
+        `UPDATE forum_topics SET last_reply_at = NOW(), reply_count = reply_count + 1 WHERE id = $1`,
+        [topicId]);
+    }
     await client.query('COMMIT');
 
+    // Aucune notification pour une réponse du relecteur (invisible des autres).
+    if (sandbox) { res.status(201).json({ ok: true }); return; }
     // Notif l'auteur du sujet (sauf s'il se répond à lui-même). Non bloquant.
     if (t.rows[0].author_subscriber_id && t.rows[0].author_subscriber_id !== auth.id) {
       notify = { topicTitle: t.rows[0].title, slug: t.rows[0].slug, authorId: t.rows[0].author_subscriber_id };
