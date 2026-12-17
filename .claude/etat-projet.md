@@ -738,11 +738,11 @@ vidé à la main n'est jamais re-deviné). server/departements-geo.js (plus-proc
 centroïdes) reste DORMANT (postal exact d'IPLocate suffit), conservé pour usage futur.
 ⚠️ Middleware diag temporaire dans index.js (LOG_CLIENT_IP=1 → [ip-diag] + [ip-geo-diag])
 TOUJOURS EN PLACE (dormant par défaut) — à retirer au prochain nettoyage.
-## Fil "compte relecteur des stores - bac à sable" (17/12/2026 ; CODÉ, **PAS ENCORE DÉPLOYÉ**, aucune migration)
+## Fil "compte relecteur des stores - bac à sable" (17/12/2026 ; DÉPLOYÉ le 17/12 vers 16h15, commit 3c61990, aucune migration)
 
 - Constat : le compte de démonstration des stores (subscribers.id 79, adresse = REVIEWER_EMAIL sur Railway, pseudo « reviewer ») publiait comme un abonné normal. Traces des relectures du 14-15/12 et du 16/12 : 2 sujets forum (ids 10, 11, posts 18-20), 2 signalements Lyon (ids 28, 29), une source proposée « test-alerte ». **Supprimées en prod le 17/12 avec l'accord de Hugo** (transaction vérifiée, plus rien n'est rattaché à l'id 79 hors abonnements, favoris, likes et points). Aucune IP ni user-agent n'est stocké : impossible de dire si c'était Apple ou Google.
 - Bac à sable (tout piloté par `reviewer.isReviewerEmail`, inactif si REVIEWER_EMAIL/REVIEWER_CODE absents) :
   - Forum (`server/routes/forum.js`) : sujets et messages du relecteur enregistrés `hidden = true`, donc absents de toutes les listes, compteurs, profils et du sitemap. La page du sujet reste lisible par lien direct (web `/forum/t/:slug` et app `/api/app/forum/topics/:slug`) avec les messages du relecteur, pour qu'il voie ce qu'il vient de publier. Une réponse du relecteur dans le sujet d'un autre est masquée, ne remonte pas le sujet et n'envoie aucun e-mail.
   - Signalements communautaires (`server/routes/community-reports.js`) : ceux du relecteur ne sont visibles que par lui (GET) et ne peuvent pas être « rejoints » par un autre abonné (dédup par commune).
   - Propositions de source : inchangé, elles passent déjà par la modération (statut review), à refuser à la main.
-- À faire par Hugo : relire le diff, commit, push, `railway up`. Vérification après déploiement : se connecter en relecteur, créer un sujet, vérifier qu'il n'apparaît pas dans la rubrique depuis un autre compte mais s'ouvre par son lien.
+- Vérification manuelle restant à faire : se connecter en relecteur, créer un sujet, vérifier qu'il n'apparaît pas dans la rubrique depuis un autre compte mais s'ouvre par son lien.
