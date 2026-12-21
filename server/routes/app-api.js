@@ -9,7 +9,7 @@
 //   GET  /api/app/events          → evenements des alertes suivies depuis l'id N (Bearer)
 //
 // Le push de l'app passe par l'existant (/api/push/subscribe : UnifiedPush = Web Push).
-// Contrat detaille : depot LabonnealerteApp, docs/contrat-api-app.md §10.
+// Contrat detaille : depot LabonnealerteAndroid, docs/contrat-api-app.md §10.
 
 const express = require('express');
 const crypto = require('crypto');
