@@ -1,4 +1,4 @@
-> **Source de vérité (IOS-04, 11/11/2026)** : ce fichier, dans le dépôt du site, fait désormais référence. Il sert les deux apps consommatrices : Android natif (`LabonnealerteAndroid`) et iOS Expo (`LabonnealerteIOS`). La copie de `LabonnealerteAndroid/docs/contrat-api-app.md` est conservée pour l'historique et ne doit plus être modifiée. Contenu repris à l'identique ; seuls ajouts : cette note, les marques **[Spécifique Android]** et les routes iOS de la section 3.9.
+> **Source de vérité (IOS-04, 11/11/2026)** : ce fichier, dans le dépôt du site, fait désormais référence. Il sert les deux apps consommatrices : Android natif (`LabonnealerteApp/android`) et iOS Expo (`LabonnealerteApp/ios`). La copie de `LabonnealerteApp/android/docs/contrat-api-app.md` est conservée pour l'historique et ne doit plus être modifiée. Contenu repris à l'identique ; seuls ajouts : cette note, les marques **[Spécifique Android]** et les routes iOS de la section 3.9.
 
 # Contrat d'API LaBonneAlerte pour l'application mobile, v1
 
