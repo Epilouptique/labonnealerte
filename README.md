@@ -14,6 +14,10 @@ Chaque source porte un **badge de confiance** — *vérifié* (source officielle
 
 Toutes les cartes ne surveillent pas une source. La carte **Tâche à échéance** est une brique personnelle : on y déclare une échéance qui revient (vidange, contrôle technique, détartrage…) avec sa dernière réalisation et sa périodicité, et on reçoit une relance à l'approche. Un clic sur « c'est fait » — depuis l'email ou depuis la carte — repositionne l'échéance à partir du jour même : elle *glisse* au rythme réel. Ces tâches sont privées (jamais exposées publiquement) et hors du cycle de veille : aucune API n'est interrogée. Aucune périodicité n'est proposée par défaut — rien de réglementaire n'est présumé à la place de l'utilisateur.
 
+## Recevoir ses alertes
+
+Trois canaux, au choix et cumulables : **email**, **notification push** et **agenda**. L'agenda passe par un flux iCal privé (Google Agenda, Apple Calendrier, Outlook, Microsoft 365…) ou, si elle est activée sur le serveur, par une connexion directe à Google Agenda. Détails : [docs/canal-agenda.md](docs/canal-agenda.md).
+
 ## Le forum & les profils publics
 
 Un **forum communautaire minimal** est intégré au site (**[/forum](https://labonnealerte.fr/forum)**) : sujets, réponses, et modération légère (signalements, masquage par un admin). Il est *maison* — pas de brique externe, servi en HTML rendu côté serveur comme le reste du site. Un sujet peut être rattaché à une source (ou à une collection de sources), et chaque carte/deck renvoie vers ses discussions : « On en parle au forum → ».
@@ -112,6 +116,7 @@ Les **sources sont indépendantes** : une clé manquante ne casse que la source 
 | `METEOFRANCE_API_KEY` | Source Vigilance météo | Portail [portail-api.meteofrance.fr](https://portail-api.meteofrance.fr) (API « DPVigilance ») |
 | `RTE_CLIENT_ID` / `RTE_CLIENT_SECRET` | Source EcoWatt (OAuth2) | Portail [data.rte-france.com](https://data.rte-france.com) (API EcoWatt) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Connexion Google | [Google Cloud Console](https://console.cloud.google.com) → OAuth 2.0 |
+| `GOOGLE_CALENDAR_ENABLED` | `true` ouvre la connexion directe à Google Agenda (optionnel) | Voir [docs/canal-agenda.md](docs/canal-agenda.md) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Connexion GitHub | GitHub → Settings → Developer settings → OAuth Apps |
 
 Pour l'OAuth, enregistrez les callbacks `BASE_URL/auth/google/callback` et `BASE_URL/auth/github/callback` chez chaque fournisseur.

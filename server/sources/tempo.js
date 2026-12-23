@@ -57,6 +57,7 @@ async function check() {
     state: 'active',
     since: now,
     until: tomorrow,
+    event: { start: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) }, // le jour rouge
     message: '🔴 Demain : jour Tempo ROUGE — électricité au tarif fort de 6h à 22h, limitez les gros usages',
     url: PUBLIC_URL,
   };

@@ -11,24 +11,11 @@
 
 const express = require('express');
 const path = require('path');
-const fs = require('fs');
 const { pool } = require('../db');
 const { resolveLabel } = require('../params');
 
-// Charge les modules sources exposant upcoming() (sources calendaires). Lecture seule.
-function loadCalendarSources() {
-  const dir = path.join(__dirname, '..', 'sources');
-  const out = [];
-  for (const f of fs.readdirSync(dir)) {
-    if (!f.endsWith('.js')) continue;
-    try {
-      const m = require(path.join(dir, f));
-      if (m && m.id && typeof m.upcoming === 'function') out.push(m);
-    } catch (e) { /* module non chargeable : ignoré */ }
-  }
-  return out;
-}
-const CAL_SOURCES = loadCalendarSources();
+// Modules sources exposant upcoming() (sources calendaires). Lecture seule.
+const { CALENDAR_SOURCES: CAL_SOURCES } = require('../sources/lib/calendar-sources');
 
 // F4) Unité de comptage d'une source paramétrée : « zone » si au moins un paramètre est
 // géographique, « élément » sinon. Lecture du schéma seulement, aucune donnée ajoutée.

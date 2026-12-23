@@ -10,6 +10,8 @@ const { resolveLabel } = require('./params');
 const { buildExternalSource } = require('./external');
 const { buildEngineSource } = require('./sources/lib/source-lifecycle');
 const { deliverToSubscribers } = require('./notify-delivery'); // livraison partagée (extraite)
+const calendarEntries = require('./calendar-entries'); // canal agenda
+const googleCalendar = require('./google-calendar');
 const { trackDomain } = require('./doomname');
 const { runProbe } = require('./leboncoin-promo-probe'); // Sonde de contrôle leboncoin, TEMPORAIRE (cf. startPoller)
 const { runUserTaskNotify } = require('./user-tasks-notify'); // V3 échéances (cron quotidien, cf. startPoller)
@@ -59,8 +61,11 @@ async function confirmedEmailsForSource(sourceId) {
 async function loadSubscribersForAlert(sourceId, params) {
   const paramsCond = params ? 'sub.params = $2::jsonb' : 'sub.params IS NULL';
   const args = params ? [sourceId, JSON.stringify(params)] : [sourceId];
+  // calendar_enabled via to_jsonb : NULL (donc canal inactif) tant que la migration n'est pas
+  // passée. Une colonne absente nommée en clair ferait échouer TOUTE la requête, donc aussi
+  // les emails et les push, entre le déploiement et migrate.js.
   const { rows } = await pool.query(
-    `SELECT s.id, s.email, s.token, s.email_enabled, s.notify_channel,
+    `SELECT s.id, s.email, s.token, s.email_enabled, s.notify_channel, (to_jsonb(s)->>'calendar_enabled')::boolean AS calendar_enabled,
             s.quiet_start, s.quiet_end, s.quiet_disabled,
             (SELECT COUNT(*)::int FROM push_subscriptions p WHERE p.subscriber_id = s.id) AS push_count
        FROM subscribers s
@@ -73,16 +78,16 @@ async function loadSubscribersForAlert(sourceId, params) {
 
 // Aiguillage par abonné : envoi immédiat OU mise en file de veille (deferred),
 // email et push traités séparément mais selon la MÊME plage de veille de l'abonné.
-async function dispatchAlert(sourceId, params, info) {
+async function dispatchAlert(sourceId, params, info, episode) {
   let subs;
   try { subs = await loadSubscribersForAlert(sourceId, params); }
   catch (err) { console.error(`[poller] ${sourceId} : lecture abonnés échouée :`, err.message); return; }
 
   const paramsJson = params ? JSON.stringify(params) : null;
-  const r = await deliverToSubscribers(subs, info, { sourceId, params });
+  const r = await deliverToSubscribers(subs, info, { sourceId, params, episode });
   console.log(
     `[poller] Alerte ${sourceId}${paramsJson ? ' ' + paramsJson : ''} : ` +
-    `email ${r.email.sent} · push ${r.pushSent} · différées ${r.deferred}`
+    `email ${r.email.sent} · push ${r.pushSent} · différées ${r.deferred} · agenda ${r.calendar}`
   );
 }
 
@@ -99,7 +104,7 @@ async function notifySourceSubscribers(sourceId, result = {}) {
     message: result.message || null,
     url: result.url || null,
     statusUrl: `https://labonnealerte.fr/source/${sourceId}/statut`,
-  });
+  }, result);
 }
 
 async function getState(sourceId) {
@@ -248,7 +253,7 @@ const KIND_LOG = {
 };
 
 // Applique une décision de transition via un « store » abstrait (broadcast ou
-// paramétré). store : { getState, getStoredSince, writeState, logEvent, notify }.
+// paramétré). store : { getState, getStoredSince, writeState, logEvent, syncCalendar, notify }.
 async function applyResult(store, label, result, requiresConfirmation) {
   const current = await store.getState();
   if (current === null) {
@@ -265,6 +270,9 @@ async function applyResult(store, label, result, requiresConfirmation) {
       : {};
     await store.writeState(d.newState, fields);
   }
+  // Agenda : la fin d'une période déjà inscrite suit la source.
+  if (d.kind === 'refresh') await store.syncCalendar(result);
+  if (d.kind === 'deactivated') await store.syncCalendar(null);
   if (d.event) await store.logEvent(d.event, d.event === 'deactivated' ? null : result.message);
   console.log('[poller] ' + KIND_LOG[d.kind](label));
   if (d.notify) {
@@ -369,6 +377,7 @@ async function processSource(source, requiresConfirmation = true) {
     getStoredSince: () => getStoredSince(source.id),
     writeState: (state, fields) => writeState(source.id, state, fields),
     logEvent: (event, message) => logEvent(source.id, event, message),
+    syncCalendar: (res) => calendarEntries.syncEpisode(pool, source.id, null, res),
     notify: (res) => notifySourceSubscribers(source.id, res),
   };
   await applyResult(store, source.id, result, requiresConfirmation);
@@ -455,7 +464,7 @@ async function notifyParamSubscribers(sourceId, params, result = {}) {
     message: result.message || null,
     url: result.url || null,
     statusUrl: `https://labonnealerte.fr/source/${sourceId}/statut${qs ? '?' + qs : ''}`,
-  });
+  }, result);
 }
 
 // Collecte les combinaisons EFFECTIVEMENT souscrites, appelle checkWithParams
@@ -518,6 +527,7 @@ async function processParamSource(source, requiresConfirmation = true) {
       getStoredSince: () => getParamStoredSince(source.id, params),
       writeState: (state, fields) => writeParamState(source.id, params, state, fields),
       logEvent: (event, message) => logParamEvent(source.id, params, event, message),
+      syncCalendar: (r) => calendarEntries.syncEpisode(pool, source.id, params, r),
       notify: (r) => notifyParamSubscribers(source.id, params, r),
     };
     try {
@@ -842,6 +852,13 @@ function startPoller() {
   cron.schedule('*/5 * * * *', () => {
     municipalNotify.dispatchDue(deliverToSubscribers).catch((err) => console.error('[municipal-notify] dispatchDue :', err.message));
   });
+  // Canal agenda : écriture chez Google (INERTE si GOOGLE_CALENDAR_ENABLED != 'true') et
+  // purge quotidienne des événements anciens.
+  cron.schedule('*/2 * * * *', () => { googleCalendar.syncDue(); });
+  cron.schedule('30 4 * * *', () => {
+    calendarEntries.purgeOld(pool).catch((err) => console.error('[agenda] purge :', err.message));
+  }, { timezone: 'Europe/Paris' });
+  console.log(`[poller] Agenda : purge "30 4 * * *", Google ${googleCalendar.isEnabled() ? 'actif, toutes les 2 min' : 'inactif (GOOGLE_CALENDAR_ENABLED != true)'}.`);
   console.log('[poller] Diffusion événements municipaux : cron "*/5 * * * *" (inerte si MUNICIPAL_NOTIFY_ENABLED != true).');
 }
 

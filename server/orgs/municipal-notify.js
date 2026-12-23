@@ -10,7 +10,7 @@ const nl = require('./lib/notify-lifecycle');
 
 // Forme d'abonné attendue par deliverToSubscribers : { id, email, token, email_enabled,
 // quiet_*, push_count }. Même sélection que poller.loadSubscribersForAlert.
-const SUB_FIELDS = `s.id, s.email, s.token, s.email_enabled, s.notify_channel, s.ville, s.departement,
+const SUB_FIELDS = `s.id, s.email, s.token, s.email_enabled, s.notify_channel, (to_jsonb(s)->>'calendar_enabled')::boolean AS calendar_enabled, s.ville, s.departement,
   s.quiet_start, s.quiet_end, s.quiet_disabled,
   (SELECT COUNT(*)::int FROM push_subscriptions p WHERE p.subscriber_id = s.id) AS push_count`;
 
@@ -81,7 +81,7 @@ async function dispatchDue(deliver, now) {
   let due;
   try {
     const { rows } = await pool.query(
-      `SELECT id, org_id, title, body, commune_insee, status, ends_at, notify_status,
+      `SELECT id, org_id, title, body, commune_insee, status, starts_at, ends_at, notify_status,
               notify_scheduled_at, notify_resends
          FROM municipal_events
         WHERE notify_status = 'scheduled' AND notify_scheduled_at <= to_timestamp($1 / 1000.0)
@@ -116,7 +116,10 @@ async function dispatchDue(deliver, now) {
         await logNotif(e.id, 'sent', e.notify_requested_by, 0, 'no_recipients', null);
         continue;
       }
-      await deliver(recipients, buildInfo(e), { sourceId: null, params: null });
+      await deliver(recipients, buildInfo(e), {
+        sourceId: null, params: null, key: `municipal|${e.id}`,
+        episode: e.starts_at ? { event: { start: e.starts_at, end: e.ends_at } } : { until: e.ends_at },
+      });
       await pool.query(
         `UPDATE municipal_events
             SET notify_status = 'sent', notify_sent_at = NOW(), notify_count = $2,
@@ -139,7 +142,7 @@ async function sendTest(deliver, event, actorId) {
   const { rows } = await pool.query(`SELECT ${SUB_FIELDS} FROM subscribers s WHERE s.id = $1`, [actorId]);
   if (!rows.length) return { sent: 0, error: 'Compte introuvable.' };
   const self = Object.assign({}, rows[0], { quiet_disabled: true }); // test → envoi immédiat
-  const r = await deliver([self], buildInfo(event), { sourceId: null, params: null });
+  const r = await deliver([self], buildInfo(event), { sourceId: null, params: null, noCalendar: true }); // un essai ne s'inscrit pas à l'agenda
   await logNotif(event.id, 'test', actorId, 1, 'ok', null);
   return { sent: 1, delivery: r };
 }

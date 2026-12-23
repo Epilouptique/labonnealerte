@@ -5,6 +5,8 @@
 // Règles (inchangées) : opt-in email (email_enabled !== false) et push (push_count > 0) ;
 // en heures de veille (isQuietNow), email et push sont MIS EN FILE (deferred_notifications),
 // sinon envoyés immédiatement (sendPromoAlert groupé pour l'email, sendToSubscriber par push).
+// Agenda (calendar_enabled === true) : INDÉPENDANT des deux autres et de notify_channel, et
+// jamais différé : inscrire un événement ne réveille personne.
 //
 // Dépendances résolues PARESSEUSEMENT (require à l'appel) : requérir ce module ne démarre
 // donc ni le mailer ni web-push. Les tests injectent `deps` pour éviter tout envoi réel.
@@ -15,6 +17,7 @@ async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
   const sendToSubscriber = deps.sendToSubscriber || require('./webpush').sendToSubscriber;
   const isQuietNow = deps.isQuietNow || require('./quiet-hours').isQuietNow;
   const pool = deps.pool || require('./db').pool;
+  const recordCalendar = deps.recordCalendar || require('./calendar-entries').recordAlert;
   const isReviewerEmail = deps.isReviewerEmail || require('./reviewer').isReviewerEmail;
 
   const sourceId = ref.sourceId != null ? ref.sourceId : null;
@@ -24,11 +27,13 @@ async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
   const immediateEmails = [];
   const immediatePush = [];
   const toDefer = [];
+  const calendarIds = [];
 
   for (const s of subs) {
     // Compte relecteur Google Play : aucune notification réelle (mail NI push) ne part vers
     // cette adresse — ni immédiate, ni mise en file. Sans variables configurées : jamais vrai.
     if (isReviewerEmail(s.email)) continue;
+    if (s.calendar_enabled === true && !ref.noCalendar) calendarIds.push(s.id);
     // Préférence de canal (LOT D) : 'both' (défaut = comportement historique), 'email' ou
     // 'push'. null/absent ⇒ 'both' ⇒ exactement l'ancien comportement (opt-in email + push).
     const channel = s.notify_channel || 'both';
@@ -44,6 +49,11 @@ async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
     }
   }
 
+  let calendar = 0;
+  if (calendarIds.length) {
+    try { calendar = await recordCalendar(pool, calendarIds, info, ref); }
+    catch (err) { console.error('[notify] agenda :', err.message); }
+  }
   let email = { sent: 0, failed: 0 };
   if (immediateEmails.length) {
     try { email = await sendPromoAlert(immediateEmails, info); }
@@ -64,7 +74,7 @@ async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
       deferred += 1;
     } catch (err) { console.error('[notify] insert différé :', err.message); }
   }
-  return { email, pushSent, deferred };
+  return { email, pushSent, deferred, calendar };
 }
 
 module.exports = { deliverToSubscribers };

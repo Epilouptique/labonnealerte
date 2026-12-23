@@ -22,6 +22,7 @@ const { publicEventMessage } = require('../public-events');
 const { addFavorite } = require('../favorites');
 const { ensurePseudo } = require('../pseudo');
 const ugc = require('../ugc');
+const { prepareRevoke } = require('../google-calendar');
 
 // État « le pire » d'un ensemble d'instances (pour l'affichage de la carte).
 const STATE_RANK = { active: 3, pending: 2, inactive: 1 };
@@ -653,10 +654,13 @@ apiRouter.delete('/my-alerts/account', async (req, res) => {
     const auth = await authenticate((req.body || {}).token);
     if (!auth) return res.status(401).json({ error: 'Lien invalide ou expiré' });
 
+    // Accès Google Agenda : jeton lu avant l'effacement, révoqué après. Jamais bloquant.
+    const revokeGoogle = await prepareRevoke(auth.id).catch(() => async () => {});
     client = await pool.connect();
     await client.query('BEGIN');
     await deleteAccount(client, auth.id);
     await client.query('COMMIT');
+    revokeGoogle();
     console.log('[my-alerts] Compte supprimé (id interne %d)', auth.id);
     return res.status(200).json({ ok: true });
   } catch (err) {
