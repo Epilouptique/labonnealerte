@@ -44,3 +44,9 @@ public/img/cloche.svg
 public/img/cloche_blanc.png
 public/img/modele.png
 public/img/modele.psd
+
+# Rapports hebdomadaires et sorties de veille des robots : gardes en local.
+# Les rapports deja suivis le restent.
+rapports/audit/rapport-audit-*.md
+/veille-out.json
+/*veille-output.json
