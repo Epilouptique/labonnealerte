@@ -747,7 +747,7 @@ TOUJOURS EN PLACE (dormant par défaut) — à retirer au prochain nettoyage.
   - Propositions de source : inchangé, elles passent déjà par la modération (statut review), à refuser à la main.
 - Vérification manuelle restant à faire : se connecter en relecteur, créer un sujet, vérifier qu'il n'apparaît pas dans la rubrique depuis un autre compte mais s'ouvre par son lien.
 
-## Fil "canal agenda" (23/12/2026 ; CODÉ ET TESTÉ en local, NON DÉPLOYÉ, migration à faire)
+## Fil "canal agenda" (23/12/2026 ; EN LIGNE depuis le 23/12/2026, migration passée)
 
 Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mise en service).
 - Troisième canal, opt-in, indépendant de l'email et du push : flux iCal privé `/agenda/<jeton>.ics` (Google, Apple, Outlook.com, Microsoft 365, autres) et connexion directe à Google Agenda, INERTE tant que `GOOGLE_CALENDAR_ENABLED` != 'true'.
