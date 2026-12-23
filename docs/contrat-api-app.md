@@ -160,7 +160,9 @@ Cette liste ne contient pas les sources de type `linked` (server/routes/myalerts
 |---|---|---|---|---|---|---|
 | POST | `/api/my-alerts/profile` | S | `{ country?, departement?, region?, ville?, interests?:[slug] }` | `{ country, departement, region, ville, interests }` (valeurs **effectives** après normalisation) | 400 (pays ou département invalide), 401, 503 | server/routes/myalerts.js:449-513 |
 | POST | `/api/my-alerts/display-name` | S | `{ display_name }` | `{ display_name }` | 400, 401, 409 (déjà pris), 429 (**3 changements / 30 j**), 503 | server/routes/myalerts.js:862-898 |
-| POST | `/api/my-alerts/preferences` | S | `{ email_enabled:boolean }` | `{ email_enabled }` | 400, 401, 503 | server/routes/myalerts.js:408-422 |
+| GET | `/api/app/notify-channel` | S | — | `{ push:boolean, email:boolean, notify_channel:'push'\|'email'\|'both'\|'none' }` ; `notify_channel` : pour les anciennes versions des apps | 401, 503 | server/channels.js |
+| PUT | `/api/app/notify-channel` | S | `{ push?:boolean, email?:boolean }` (au moins un ; l'autre ne bouge pas), ou l'ancien `{ notify_channel }` | comme GET | 400, 401, 503 | server/channels.js |
+| POST | `/api/my-alerts/preferences` | S | `{ email_enabled:boolean }` (même interrupteur que `email` ci-dessus) | `{ email_enabled }` | 400, 401, 503 | server/routes/myalerts.js:408-422 |
 | POST | `/api/my-alerts/quiet-hours` | S | `{ disabled?, start?, end? }` (entiers 0 à 23, `start ≠ end`) | `{ quiet_start, quiet_end, quiet_disabled }` | 400, 401, 503 | server/routes/myalerts.js:546-574 |
 | GET | `/api/my-alerts/calendar` | S | — | `{ enabled, scope:'all'\|'dated', feed_url, links:{google, outlook, microsoft365, apple}, google:{available, status:'none'\|'active'\|'disconnected', last_sync_at} }` ; `feed_url` et `links` valent `null` si désactivé | 401, 503 | server/routes/calendar.js |
 | POST | `/api/my-alerts/calendar` | S | `{ enabled?:boolean, scope?:'all'\|'dated' }` (au moins un) | comme GET | 400, 401, 503 | server/routes/calendar.js |

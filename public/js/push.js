@@ -34,7 +34,7 @@
     });
   }
 
-  var state = { emailEnabled: true, vapidKey: '', deviceOn: false };
+  var state = { emailEnabled: true, pushEnabled: true, vapidKey: '', deviceOn: false };
 
   // Squelette du panneau.
   // Le label de section du panneau (« Mon compte ») vit désormais hors du
@@ -42,14 +42,13 @@
   panel.innerHTML =
     '<div class="notif-card">' +
     '  <div class="notif-row">' +
-    '    <div class="notif-txt"><strong>Sur cet appareil</strong>' +
-    '      <span class="notif-sub" id="notif-device-sub">Recevez les alertes en notification push.</span></div>' +
-    '    <button type="button" class="notif-toggle" id="notif-device-btn" role="switch" aria-label="Notifications sur cet appareil"></button>' +
+    '    <div class="notif-txt"><strong>Notification</strong>' +
+    '      <span class="notif-sub" id="notif-device-sub" hidden></span></div>' +
+    '    <button type="button" class="notif-toggle" id="notif-device-btn" role="switch" aria-label="Notifications sur cet appareil" aria-describedby="notif-device-sub"></button>' +
     '  </div>' +
     '  <div class="notif-row">' +
-    '    <div class="notif-txt"><strong>Par email</strong>' +
-    '      <span class="notif-sub">Recevez aussi les alertes par email.</span></div>' +
-    '    <button type="button" class="notif-toggle" id="notif-email-toggle" role="switch" aria-label="Notifications par email"></button>' +
+    '    <div class="notif-txt"><strong>E-mail</strong></div>' +
+    '    <button type="button" class="notif-toggle" id="notif-email-toggle" role="switch" aria-label="E-mail"></button>' +
     '  </div>' +
     '</div>';
 
@@ -62,26 +61,27 @@
     emailToggle.setAttribute('aria-checked', state.emailEnabled ? 'true' : 'false');
   }
 
+  function deviceNote(text) {
+    deviceSub.textContent = text;
+    deviceSub.hidden = !text;
+  }
+
   function renderDevice() {
     if (!pushSupported) {
       deviceBtn.hidden = true;
-      deviceSub.textContent = 'Non pris en charge par ce navigateur.';
+      deviceNote('Non pris en charge par ce navigateur.');
       return;
     }
     if (Notification.permission === 'denied') {
       deviceBtn.hidden = true;
-      deviceSub.textContent =
-        'Notifications bloquées. Réautorisez-les dans les réglages du navigateur (icône 🔒 dans la barre d\'adresse).';
+      deviceNote('Notifications bloquées. Réautorisez-les dans les réglages du navigateur (icône 🔒 dans la barre d\'adresse).');
       return;
     }
-    // Interrupteur (même composant que « Par email ») : l'état est porté par le
-    // switch, le sous-texte n'a plus à expliquer comment désactiver.
+    // L'état est porté par l'interrupteur ; le sous-texte ne sert qu'aux empêchements.
     deviceBtn.hidden = false;
     deviceBtn.classList.toggle('on', !!state.deviceOn);
     deviceBtn.setAttribute('aria-checked', state.deviceOn ? 'true' : 'false');
-    deviceSub.textContent = state.deviceOn
-      ? 'Cet appareil recevra les alertes.'
-      : 'Recevez les alertes en notification push.';
+    deviceNote('');
   }
 
   // ---- Activation / désactivation sur l'appareil ----
@@ -103,6 +103,17 @@
       }
       var res = await api('/api/push/subscribe', { token: token, subscription: sub.toJSON ? sub.toJSON() : sub });
       if (!res.ok) throw new Error('subscribe HTTP ' + res.status);
+      // « Notification » a pu être coupé pour tout le compte depuis l'app : on le rouvre,
+      // sinon cet appareil resterait muet malgré l'interrupteur allumé.
+      if (!state.pushEnabled) {
+        var on = await fetch('/api/app/notify-channel', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ push: true }),
+        });
+        if (!on.ok) throw new Error('notify-channel HTTP ' + on.status);
+        state.pushEnabled = true;
+      }
 
       state.deviceOn = true;
       renderDevice();
@@ -114,7 +125,7 @@
       });
     } catch (err) {
       console.warn('[push] activation échouée :', err && err.message);
-      deviceSub.textContent = 'Activation impossible pour le moment. Réessayez.';
+      deviceNote('Activation impossible pour le moment. Réessayez.');
     } finally {
       deviceBtn.disabled = false;
     }
@@ -170,6 +181,7 @@
       if (alertsRes.status === 401) return; // session invalide : on n'affiche rien
       var data = alertsRes.data || {};
       state.emailEnabled = data.email_enabled !== false;
+      state.pushEnabled = data.push_enabled !== false;
 
       if (pushSupported) {
         var keyRes = await fetch('/api/push/vapid-key');
@@ -178,7 +190,7 @@
         if (keyData.enabled && state.vapidKey) {
           var reg = await navigator.serviceWorker.ready;
           var sub = await reg.pushManager.getSubscription();
-          state.deviceOn = !!sub;
+          state.deviceOn = !!sub && state.pushEnabled;
         } else {
           pushSupported = false; // push non configuré côté serveur
         }

@@ -1,6 +1,6 @@
 # Canal agenda
 
-Troisième canal de diffusion, à côté de l'email et du push : chaque alerte suivie devient un événement. Réglage dans Mon compte, tuile Notifications. Désactivé par défaut, indépendant des deux autres canaux.
+Troisième canal de diffusion, à côté de l'email et du push : chaque alerte suivie devient un événement. Réglage dans Mon compte, tuile Notifications (interrupteur « Agenda »). Désactivé par défaut, indépendant des deux autres canaux.
 
 ## Deux voies
 

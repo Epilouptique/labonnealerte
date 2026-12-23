@@ -15,6 +15,7 @@ const { VALID_SLUGS } = require('../categories');
 const { validateParams, resolveLabel } = require('../params');
 const { resolveCommuneInsee, isInsee, resolveCommuneCoords, encodeCoords, isEncodedCoords } = require('../sources/lib/commune-insee');
 const { trackDomain } = require('../doomname');
+const { readChannels, saveChannels } = require('../channels');
 const { fingerprint } = require('../token-hash');
 const { applyAutofill, deriveDisplayNameFromEmail, clientIp } = require('../profile-autofill');
 const { award, getRank } = require('../points');
@@ -234,7 +235,7 @@ apiRouter.get('/my-alerts', async (req, res) => {
     );
     // Préférences : email activé, appareils push, et personnalisation d'affichage.
     const pPrefs = pool.query(
-      `SELECT s.email_enabled, s.country, s.departement, s.region, s.ville, s.interests, s.display_name, s.pseudo,
+      `SELECT s.email_enabled, s.notify_channel, s.country, s.departement, s.region, s.ville, s.interests, s.display_name, s.pseudo,
               s.departement_source, s.region_source, s.ville_source, s.country_source,
               s.points_balance, s.leaderboard_optout, s.quiet_start, s.quiet_end, s.quiet_disabled, s.view_mode,
               s.hide_community_reports,
@@ -324,7 +325,7 @@ apiRouter.get('/my-alerts', async (req, res) => {
       }
     }
 
-    const emailEnabled = pr.email_enabled !== undefined ? pr.email_enabled : true;
+    const channels = readChannels(pr);
     const pushCount = pr.push_endpoints_count || 0;
 
     // Rang prive (phase 2) : NULL si opt-out ou sans pseudo (on n'affiche alors que
@@ -340,7 +341,8 @@ apiRouter.get('/my-alerts', async (req, res) => {
       sources: rows,
       favorites: favorites,
       token: auth.sessionToken,
-      email_enabled: emailEnabled,
+      email_enabled: channels.email,
+      push_enabled: channels.push,
       push_endpoints_count: pushCount,
       country: pr.country || null,
       departement: pr.departement || null,
@@ -407,7 +409,7 @@ apiRouter.get('/my-alerts/sources', async (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* POST /api/my-alerts/preferences — met à jour email_enabled.         */
+/* POST /api/my-alerts/preferences — interrupteur « E-mail ».           */
 /* ------------------------------------------------------------------ */
 apiRouter.post('/my-alerts/preferences', async (req, res) => {
   const { token, email_enabled } = req.body || {};
@@ -417,8 +419,8 @@ apiRouter.post('/my-alerts/preferences', async (req, res) => {
   try {
     const auth = await authenticate(token);
     if (!auth) return res.status(401).json({ error: 'Session invalide ou expirée' });
-    await pool.query('UPDATE subscribers SET email_enabled = $1 WHERE id = $2', [email_enabled, auth.id]);
-    return res.status(200).json({ email_enabled });
+    const channels = await saveChannels(pool, auth.id, { email: email_enabled });
+    return res.status(200).json({ email_enabled: channels.email });
   } catch (err) {
     console.error('[my-alerts] Erreur POST /preferences :', err.message);
     return res.status(503).json({ error: 'Service indisponible' });

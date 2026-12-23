@@ -1,4 +1,4 @@
-/* calendar.js — « Dans mon agenda » (tuile Notifications de Mon compte).
+/* calendar.js — « Agenda » (tuile Notifications de Mon compte).
    Interrupteur, puis : boutons d'ajout par agenda, choix des alertes inscrites,
    connexion directe à Google quand le serveur la propose. Auto-sauvegarde. */
 
@@ -73,11 +73,10 @@
   }
 
   function render() {
-    var html = '<div class="notif-card"><div class="notif-row"><div class="notif-txt"><strong>Dans mon agenda' +
-      ' <span id="calendar-feedback" class="pref-feedback" role="status"></span></strong>' +
-      '<span class="notif-sub">Chaque alerte devient un événement.</span></div>' +
+    var html = '<div class="notif-card"><div class="notif-row"><div class="notif-txt"><strong>Agenda' +
+      ' <span id="calendar-feedback" class="pref-feedback" role="status"></span></strong></div>' +
       '<button type="button" class="notif-toggle' + (cfg.enabled ? ' on' : '') + '" id="calendar-toggle" role="switch" aria-checked="' +
-      cfg.enabled + '" aria-label="Alertes dans mon agenda"></button></div>';
+      cfg.enabled + '" aria-label="Agenda"></button></div>';
     if (cfg.enabled && cfg.links) {
       // Connexion directe disponible : pas de lien Google en plus, il ferait doublon.
       html += googleRow() +

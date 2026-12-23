@@ -7,6 +7,7 @@ const { sendToSource, sendToSourceParams, sendToSubscriber } = require('./webpus
 const { isQuietNow } = require('./quiet-hours');
 const { cleanupExpired } = require('./sessions');
 const { resolveLabel } = require('./params');
+const { pushOn, emailOn } = require('./channels'); // interrupteurs Notification / E-mail
 const { buildExternalSource } = require('./external');
 const { buildEngineSource } = require('./sources/lib/source-lifecycle');
 const { deliverToSubscribers } = require('./notify-delivery'); // livraison partagée (extraite)
@@ -564,7 +565,7 @@ async function currentStateOf(sourceId, params) {
 // > 2). Les alertes redevenues inactives sont marquées « terminée entre-temps ».
 async function flushSubscriber(subscriberId) {
   const subRes = await pool.query(
-    'SELECT id, email, token, email_enabled, quiet_start, quiet_end, quiet_disabled FROM subscribers WHERE id = $1',
+    'SELECT id, email, token, email_enabled, notify_channel, quiet_start, quiet_end, quiet_disabled FROM subscribers WHERE id = $1',
     [subscriberId]);
   const sub = subRes.rows[0];
   if (!sub) { await pool.query('DELETE FROM deferred_notifications WHERE subscriber_id = $1', [subscriberId]); return; }
@@ -591,12 +592,13 @@ async function flushSubscriber(subscriberId) {
     else if (r.kind === 'push') pushItems.push(item);
   }
 
-  if (emailItems.length && sub.email_enabled !== false) {
+  // Canal coupé pendant la veille : rien ne part par ce canal.
+  if (emailItems.length && emailOn(sub)) {
     try { await sendDeferredDigest({ email: sub.email, token: sub.token }, emailItems); }
     catch (err) { console.error(`[poller] flush digest email #${subscriberId} :`, err.message); }
   }
 
-  if (pushItems.length) {
+  if (pushItems.length && pushOn(sub)) {
     try {
       if (pushItems.length <= 2) {
         const live = pushItems.filter((it) => !it.obsolete);

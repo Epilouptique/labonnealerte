@@ -1728,6 +1728,7 @@ html[data-theme="dark"] body::before { filter: brightness(.34) saturate(.9); }
 .notif-row[hidden] { display: none; }
 .notif-txt strong { display: block; font-size: 15px; font-weight: 700; color: var(--ink); }
 .notif-sub { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); line-height: 1.5; max-width: 420px; }
+.notif-sub[hidden] { display: none; }
 /* Même style que .coll-adopt (bouton plein ambre, texte blanc, pastille arrondie, ombre). */
 .notif-btn {
   flex: none; background: var(--amber); color: #fff; border: none; cursor: pointer;

@@ -13,6 +13,8 @@
 // condition supplémentaire à écrire explicitement.
 
 const { sendTaskDueReminder } = require('./mailer');
+const { sendToSubscriber } = require('./webpush');
+const { emailOn } = require('./channels');
 const { isQuietNow } = require('./quiet-hours');
 
 // Candidats à la relance.
@@ -23,13 +25,14 @@ const { isQuietNow } = require('./quiet-hours');
 //   2. garde anti-spam : jamais notifiée, OU notifiée AVANT l'ouverture de la
 //      fenêtre courante. Une confirmation qui repousse next_due décale la
 //      fenêtre → le droit à une relance se rouvre pour la nouvelle échéance.
-//   3. destinataire joignable : mêmes filtres que partout ailleurs dans le
-//      projet (confirmed + email_enabled), cf. poller.js.
+//   3. destinataire joignable : confirmé, avec l'e-mail ouvert OU, à défaut, la
+//      notification ouverte sur au moins un appareil (server/channels.js). Couper
+//      l'e-mail ne fait donc pas perdre une échéance à qui garde les notifications.
 // Comparaison timestamptz/date évaluée dans le fuseau de session (UTC sur
 // Railway) — décalage négligeable à une granularité journalière.
 const SELECT_DUE = `
   SELECT ut.id, ut.label, ut.next_due, ut.confirm_token,
-         s.id AS subscriber_id, s.email, s.token,
+         s.id AS subscriber_id, s.email, s.token, s.email_enabled, s.notify_channel,
          s.quiet_start, s.quiet_end, s.quiet_disabled
     FROM user_tasks ut
     JOIN subscribers s ON s.id = ut.subscriber_id
@@ -49,8 +52,22 @@ const SELECT_DUE = `
      AND (ut.last_notified_at IS NULL
           OR ut.last_notified_at < (ut.next_due - ut.announce_days)::timestamptz)
      AND s.confirmed = true
-     AND s.email_enabled = true
+     AND (
+       (s.email_enabled IS NOT FALSE AND COALESCE(s.notify_channel, 'both') <> 'push')
+       OR (COALESCE(s.notify_channel, 'both') <> 'email'
+           AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.subscriber_id = s.id))
+     )
    ORDER BY ut.next_due ASC`;
+
+// Relance par notification, pour qui a coupé l'e-mail. Même format que les alertes.
+function pushReminder(row) {
+  const due = new Date(row.next_due).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  return sendToSubscriber(row.subscriber_id, {
+    name: row.label,
+    message: `Échéance le ${due}`,
+    url: 'https://labonnealerte.fr/connexion',
+  });
+}
 
 async function runUserTaskNotify(pool) {
   let rows;
@@ -81,10 +98,12 @@ async function runUserTaskNotify(pool) {
 
     let res;
     try {
-      res = await sendTaskDueReminder(
-        { email: row.email, token: row.token },
-        { id: row.id, label: row.label, next_due: row.next_due, confirm_token: row.confirm_token }
-      );
+      res = emailOn(row)
+        ? await sendTaskDueReminder(
+          { email: row.email, token: row.token },
+          { id: row.id, label: row.label, next_due: row.next_due, confirm_token: row.confirm_token }
+        )
+        : await pushReminder(row);
     } catch (err) {
       // sendTaskDueReminder n'est pas censé throw (try/catch interne) : filet.
       console.error(`[user-tasks] tâche #${row.id} : envoi en erreur :`, err.message);
@@ -92,7 +111,7 @@ async function runUserTaskNotify(pool) {
       continue;
     }
 
-    if (!res || res.sent !== 1) {
+    if (!res || !(res.sent >= 1)) {
       // Échec d'envoi : on NE POSE PAS last_notified_at, la tâche sera reprise
       // au prochain passage. Un échec ne bloque pas les suivants.
       failed += 1;

@@ -18,6 +18,7 @@ const { authenticate, createSession } = require('../sessions');
 const { sendAppLoginCode, sendAppSignupCode } = require('../mailer');
 const { publicKey } = require('../webpush');
 const { resolveLabel } = require('../params');
+const { loadChannels, saveChannels, legacyOf, fromLegacy } = require('../channels');
 const { publicEventMessage } = require('../public-events');
 const { fingerprint } = require('../token-hash');
 const reviewer = require('../reviewer');
@@ -373,7 +374,10 @@ router.get('/app/events', async (req, res) => {
       };
     });
     const lastId = page.length ? Number(page[page.length - 1].id) : since;
-    return res.status(200).json({ events, last_id: lastId, has_more: hasMore });
+    // push_enabled : l'app Android relève elle-même les événements, elle doit savoir si
+    // « Notification » a été coupé ailleurs (site, autre téléphone).
+    const { push } = await loadChannels(pool, auth.id);
+    return res.status(200).json({ events, last_id: lastId, has_more: hasMore, push_enabled: push });
   } catch (err) {
     console.error('[app-api] Erreur GET /app/events :', errTag(err));
     return res.status(503).json({ error: 'Service indisponible' });
@@ -512,18 +516,16 @@ router.get('/app/forum/members/:pseudo', async (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* LOT D — Préférence de canal de notification (push | email | both)   */
+/* Canaux de notification : interrupteurs « Notification » et « E-mail » */
 /* ------------------------------------------------------------------ */
-// Lecture/écriture authentifiées (Bearer → abonné). Défaut = 'both' (comportement
-// historique exact). La valeur est validée ici ; aucune contrainte CHECK en base.
-const NOTIFY_CHANNELS = ['push', 'email', 'both'];
+// Lecture/écriture authentifiées (Bearer → abonné) ; défaut : les deux ouverts.
+// `notify_channel` reste lu et rendu pour les versions des apps qui n'ont qu'un choix unique.
+const channelsJson = (c) => ({ push: c.push, email: c.email, notify_channel: legacyOf(c) });
 router.get('/app/notify-channel', async (req, res) => {
   try {
     const auth = await authenticate(req);
     if (!auth) return res.status(401).json({ error: 'Session invalide ou expirée' });
-    const { rows } = await pool.query("SELECT COALESCE(notify_channel, 'both') AS notify_channel FROM subscribers WHERE id = $1", [auth.id]);
-    const ch = rows.length ? rows[0].notify_channel : 'both';
-    return res.status(200).json({ notify_channel: NOTIFY_CHANNELS.indexOf(ch) !== -1 ? ch : 'both' });
+    return res.status(200).json(channelsJson(await loadChannels(pool, auth.id)));
   } catch (err) {
     console.error('[app-api] Erreur GET /app/notify-channel :', errTag(err));
     return res.status(503).json({ error: 'Service indisponible' });
@@ -533,12 +535,14 @@ router.put('/app/notify-channel', async (req, res) => {
   try {
     const auth = await authenticate(req);
     if (!auth) return res.status(401).json({ error: 'Session invalide ou expirée' });
-    const ch = (req.body || {}).notify_channel;
-    if (NOTIFY_CHANNELS.indexOf(ch) === -1) {
-      return res.status(400).json({ error: "Valeur attendue : 'push', 'email' ou 'both'." });
-    }
-    await pool.query('UPDATE subscribers SET notify_channel = $1 WHERE id = $2', [ch, auth.id]);
-    return res.status(200).json({ notify_channel: ch });
+    const body = req.body || {};
+    const { push, email } = body;
+    const valid = (v) => v === undefined || typeof v === 'boolean';
+    const change = push === undefined && email === undefined
+      ? fromLegacy(body.notify_channel)
+      : (valid(push) && valid(email) ? { push, email } : null);
+    if (!change) return res.status(400).json({ error: "Valeur attendue : push et/ou email (true ou false), ou notify_channel ('push', 'email', 'both')." });
+    return res.status(200).json(channelsJson(await saveChannels(pool, auth.id, change)));
   } catch (err) {
     console.error('[app-api] Erreur PUT /app/notify-channel :', errTag(err));
     return res.status(503).json({ error: 'Service indisponible' });

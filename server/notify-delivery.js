@@ -11,6 +11,7 @@
 // Dépendances résolues PARESSEUSEMENT (require à l'appel) : requérir ce module ne démarre
 // donc ni le mailer ni web-push. Les tests injectent `deps` pour éviter tout envoi réel.
 'use strict';
+const { pushOn, emailOn } = require('./channels');
 
 async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
   const sendPromoAlert = deps.sendPromoAlert || require('./mailer').sendPromoAlert;
@@ -34,11 +35,10 @@ async function deliverToSubscribers(subs, info, ref = {}, deps = {}) {
     // cette adresse — ni immédiate, ni mise en file. Sans variables configurées : jamais vrai.
     if (isReviewerEmail(s.email)) continue;
     if (s.calendar_enabled === true && !ref.noCalendar) calendarIds.push(s.id);
-    // Préférence de canal (LOT D) : 'both' (défaut = comportement historique), 'email' ou
-    // 'push'. null/absent ⇒ 'both' ⇒ exactement l'ancien comportement (opt-in email + push).
-    const channel = s.notify_channel || 'both';
-    const wantsEmail = channel !== 'push' && s.email_enabled !== false;
-    const wantsPush = channel !== 'email' && (s.push_count || 0) > 0;
+    // Interrupteurs « Notification » et « E-mail » du compte (server/channels.js). Colonnes
+    // absentes ou nulles ⇒ les deux ouverts ⇒ exactement l'ancien comportement.
+    const wantsEmail = emailOn(s);
+    const wantsPush = pushOn(s) && (s.push_count || 0) > 0;
     if (!wantsEmail && !wantsPush) continue;
     if (isQuietNow(s)) {
       if (wantsEmail) toDefer.push([s.id, sourceId, paramsJson, 'email', JSON.stringify(payload)]);
