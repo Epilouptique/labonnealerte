@@ -120,6 +120,7 @@ async function checkOne(params) {
     state: 'active',
     since: new Date(hit.start.getTime() - ANNOUNCE_MS),
     until: new Date(hit.start.getTime() + DAY_MS),
+    event: { start: hit.start },
     message: messageFor(hit.name, hit.start),
     url: PUBLIC_URL,
   };

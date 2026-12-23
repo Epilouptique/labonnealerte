@@ -82,7 +82,10 @@ const REF = { sourceId: null, params: null };
   catch (e) { ok(false, 'push : DIFFÉRENCE → ' + e.message); }
   try { assert.deepStrictEqual(A.calls.deferred, B.calls.deferred); ok(true, 'file de veille : mêmes INSERT (params identiques)'); }
   catch (e) { ok(false, 'différés : DIFFÉRENCE → ' + e.message); }
-  try { assert.deepStrictEqual(retNew, retOld); ok(true, 'valeur de retour identique {email,pushSent,deferred}'); }
+  // Le canal agenda (ajouté depuis) a son propre compteur : nul ici, aucune fixture ne l'active.
+  const { calendar, ...retHist } = retNew;
+  ok(calendar === 0, 'agenda : aucun abonné servi sans opt-in');
+  try { assert.deepStrictEqual(retHist, retOld); ok(true, 'valeur de retour identique {email,pushSent,deferred}'); }
   catch (e) { ok(false, 'retour : DIFFÉRENCE → ' + e.message); }
 
   // Contrôles explicites des cas couverts (sur la sortie du nouveau code).

@@ -79,6 +79,7 @@ function checkWithParams(paramsList) {
       state: 'active',
       since: windowStart,
       until: activeEnd,
+      event: { start: occ, end: activeEnd },
       message: `🔔 ${when} : ${libelle}`,
       url: PUBLIC_URL,
     };

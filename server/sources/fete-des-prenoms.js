@@ -441,6 +441,7 @@ function checkWithParams(paramsList) {
       state: 'active',
       since: windowStart,
       until: activeEnd,
+      event: { start: occ, end: activeEnd },
       message: during
         ? `🎉 Bonne fête aux ${label} !`
         : `🎈 Demain, c'est la fête des ${label} — pensez à leur souhaiter !`,

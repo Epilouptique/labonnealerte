@@ -5192,3 +5192,65 @@ UPDATE sources SET enabled = false WHERE id = 'statut-datadog' AND enabled = tru
 -- (Android gère sa pastille localement). Idempotent, additif.
 -- ============================================================================
 ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS badge_count INT;
+
+-- ============================================================================
+-- CANAL AGENDA (2026-12-23) : troisième canal, à côté de l'email et du push.
+--   calendar_enabled : opt-in, défaut faux (aucun abonné existant n'est touché).
+--   calendar_scope   : 'all' (toutes les alertes) | 'dated' (seulement celles qui
+--                      portent une vraie date ou une vraie période).
+--   calendar_feed_key: clé publique du flux iCal privé. L'adresse du flux porte en
+--                      plus une signature HMAC calculée avec TOKEN_HASH_SECRET : un
+--                      dump de la base ne suffit pas à lire un flux. Changer la clé
+--                      révoque l'ancienne adresse.
+-- Idempotent, strictement additif.
+-- ============================================================================
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS calendar_enabled BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS calendar_scope TEXT NOT NULL DEFAULT 'all';
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS calendar_feed_key VARCHAR(32);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_subscribers_calendar_feed_key
+  ON subscribers (calendar_feed_key) WHERE calendar_feed_key IS NOT NULL;
+
+-- Alertes déclenchées, une ligne par abonné (écrite par server/notify-delivery.js).
+-- Les dates À VENIR des sources calculées et les échéances n'y sont pas : elles sont
+-- recalculées à chaque lecture (server/calendar-entries.js).
+--   kind : 'date' (événement daté) | 'period' (début et fin connus) | 'instant' (moment
+--          du déclenchement, faute de date).
+CREATE TABLE IF NOT EXISTS calendar_entries (
+  id            BIGSERIAL PRIMARY KEY,
+  subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+  uid           VARCHAR(40) NOT NULL,      -- sha1 hex, stable : UID iCal ET id Google
+  source_id     VARCHAR(64) REFERENCES sources(id) ON DELETE CASCADE, -- NULL = événement municipal
+  params        JSONB,
+  kind          TEXT NOT NULL CHECK (kind IN ('date', 'period', 'instant')),
+  title         TEXT NOT NULL,
+  description   TEXT,
+  url           TEXT,
+  starts_at     TIMESTAMPTZ NOT NULL,
+  ends_at       TIMESTAMPTZ NOT NULL,      -- fin EXCLUE
+  all_day       BOOLEAN NOT NULL DEFAULT false,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (subscriber_id, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_calendar_entries_period
+  ON calendar_entries (source_id, ends_at) WHERE kind = 'period';
+
+-- Connexion directe à Google Agenda (inerte tant que GOOGLE_CALENDAR_ENABLED != 'true').
+-- refresh_token : CHIFFRÉ (AES-256-GCM, clé dérivée de TOKEN_HASH_SECRET).
+CREATE TABLE IF NOT EXISTS calendar_google (
+  subscriber_id INTEGER PRIMARY KEY REFERENCES subscribers(id) ON DELETE CASCADE,
+  refresh_token TEXT NOT NULL,
+  calendar_id   TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disconnected')),
+  dirty         BOOLEAN NOT NULL DEFAULT true,  -- une alerte attend d'être envoyée
+  last_sync_at  TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Ce qui a déjà été écrit chez Google : évite toute réécriture inutile.
+CREATE TABLE IF NOT EXISTS calendar_google_events (
+  subscriber_id INTEGER NOT NULL REFERENCES calendar_google(subscriber_id) ON DELETE CASCADE,
+  uid           VARCHAR(40) NOT NULL,
+  hash          VARCHAR(40) NOT NULL,
+  starts_at     TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (subscriber_id, uid)
+);

@@ -69,6 +69,7 @@ function checkWithParams(paramsList) {
           state: 'active',
           since: windowStart,
           until: activeEnd,
+          event: { start: day, end: activeEnd },
           message: `🚴 Le Tour de France traverse ${NAME[dep] || dep} ${quand}${etape}.`,
           url: PUBLIC_URL,
         };

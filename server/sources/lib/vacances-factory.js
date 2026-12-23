@@ -65,15 +65,23 @@ async function doFetch() {
   const results = payload && Array.isArray(payload.results) ? payload.results : [];
 
   // Dédup par zone + description + jour de début (les fins diffèrent selon population).
-  const seen = new Set();
+  // On garde la fin la plus TARDIVE, celle des élèves (les enseignants reprennent avant).
+  const seen = new Map();
   const events = [];
   for (const r of results) {
     const start = new Date(r.start_date);
     if (Number.isNaN(start.getTime())) continue;
+    const parsedEnd = new Date(r.end_date);
+    const end = Number.isNaN(parsedEnd.getTime()) ? null : parsedEnd;
     const key = `${r.zones}|${r.description}|${dayKeyParis(start)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    events.push({ zone: r.zones, description: r.description, start });
+    const known = seen.get(key);
+    if (known) {
+      if (end && (!known.end || end > known.end)) known.end = end;
+      continue;
+    }
+    const ev = { zone: r.zones, description: r.description, start, end };
+    seen.set(key, ev);
+    events.push(ev);
   }
   events.sort((a, b) => a.start - b.start);
   return events;
@@ -150,6 +158,7 @@ function createVacancesSource(zone) {
       state: 'active',
       since: new Date(hit.start.getTime() - ANNOUNCE_MS),
       until: hit.start,
+      event: { start: hit.start, end: hit.end },
       message: `🎒 Zone ${letter} : les vacances ${nomVacances(hit.description)} commencent le ${formatDepartParis(hit.start)}`,
       url: publicUrl,
     };
@@ -196,6 +205,7 @@ function createVacancesParamSource(cfg) {
         state: 'active',
         since: new Date(hit.start.getTime() - ANNOUNCE_MS),
         until: hit.start,
+        event: { start: hit.start, end: hit.end },
         message: `🎒 Zone ${letter} : les vacances ${nomVacances(hit.description)} commencent le ${formatDepartParis(hit.start)}`,
         url: publicUrl,
       };

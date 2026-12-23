@@ -1782,6 +1782,11 @@ html[data-theme="dark"] body::before { filter: brightness(.34) saturate(.9); }
 .pref-feedback.show { opacity: 1; }
 .pref-feedback.err { color: var(--amber); }
 
+/* Canal agenda : suite de la carte Notifications, et liens présentés en pastilles. */
+#calendar-mount .notif-row:first-child { border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+#calendar-mount .pref-chip { text-decoration: none; flex: none; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
+@media (max-width: 640px) { #calendar-mount .notif-row > .pref-chip { align-self: flex-start; } }
+
 /* Heures de veille : les deux selects d'heures alignés. */
 .quiet-range { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .quiet-range label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }

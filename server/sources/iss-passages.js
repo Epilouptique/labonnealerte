@@ -148,6 +148,7 @@ async function fetchVille(lat, lon, nom) {
     state: 'active',
     since: start,
     until: best.visible_end ? new Date(best.visible_end) : null,
+    event: { start, end: best.visible_end },
     message: `🛰️ Station spatiale visible à l'œil nu ${quand} à ${heureParis(best.visible_start)} depuis ${nom} — environ ${minutes} min${dir}`,
     url: PUBLIC_URL,
   };

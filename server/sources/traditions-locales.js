@@ -143,7 +143,7 @@ async function checkWithParams(paramsList) {
     const message = win.phase === 'before'
       ? `${ev.emoji} Bientôt : ${ev.label} (${win.range})${suffix}.`
       : `${ev.emoji} En ce moment : ${ev.label}${suffix}.`;
-    return { params, state: 'active', since: win.announce, until: win.end, message, url: ev.url };
+    return { params, state: 'active', since: win.announce, until: win.end, message, url: ev.url, event: { start: win.start, end: win.end } };
   });
 }
 
