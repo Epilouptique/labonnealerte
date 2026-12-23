@@ -122,6 +122,7 @@ async function checkRaw(opts = {}) {
     state: 'active',
     since: best.net,
     until: new Date(best.netMs + WINDOW_AFTER_MS),
+    event: { start: best.net },
     message: `🚀 Lancement ${nom} aujourd'hui à ${heureParis(best.net)} depuis ${best.pad} — suivez le direct`,
     url,
   };

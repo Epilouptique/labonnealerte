@@ -248,6 +248,7 @@ async function checkOne(params, entry) {
       state: 'active',
       since: new Date(),
       until: fresh[0].start,
+      event: { start: fresh[0].start },
       message: buildMessage(fresh),
       url: 'https://labonnealerte.fr',
     },

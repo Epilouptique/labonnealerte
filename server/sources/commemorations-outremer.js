@@ -59,6 +59,7 @@ function checkWithParams(paramsList) {
           state: 'active',
           since: windowStart,
           until: activeEnd,
+          event: { start, end: activeEnd },
           message: '🕊️ ' + t.label + ' : commémoration de ' + t.nom + ', ' + quand +
             '. (Commémoration locale, distincte de la journée nationale du 10 mai.)',
           url: PUBLIC_URL,

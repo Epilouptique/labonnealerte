@@ -162,9 +162,15 @@ Cette liste ne contient pas les sources de type `linked` (server/routes/myalerts
 | POST | `/api/my-alerts/display-name` | S | `{ display_name }` | `{ display_name }` | 400, 401, 409 (déjà pris), 429 (**3 changements / 30 j**), 503 | server/routes/myalerts.js:862-898 |
 | POST | `/api/my-alerts/preferences` | S | `{ email_enabled:boolean }` | `{ email_enabled }` | 400, 401, 503 | server/routes/myalerts.js:408-422 |
 | POST | `/api/my-alerts/quiet-hours` | S | `{ disabled?, start?, end? }` (entiers 0 à 23, `start ≠ end`) | `{ quiet_start, quiet_end, quiet_disabled }` | 400, 401, 503 | server/routes/myalerts.js:546-574 |
+| GET | `/api/my-alerts/calendar` | S | — | `{ enabled, scope:'all'\|'dated', feed_url, links:{google, outlook, microsoft365, apple}, google:{available, status:'none'\|'active'\|'disconnected', last_sync_at} }` ; `feed_url` et `links` valent `null` si désactivé | 401, 503 | server/routes/calendar.js |
+| POST | `/api/my-alerts/calendar` | S | `{ enabled?:boolean, scope?:'all'\|'dated' }` (au moins un) | comme GET | 400, 401, 503 | server/routes/calendar.js |
+| POST | `/api/my-alerts/calendar/rotate` | S | — | comme GET, nouvelle adresse (l'ancienne répond 404) | 401, 503 | server/routes/calendar.js |
+| DELETE | `/api/my-alerts/calendar/google` | S | — | comme GET | 401, 503 | server/routes/calendar.js |
 | POST | `/api/my-alerts/view-mode` | S | `{ view_mode:'cards'|'list' }` | `{ view_mode }` | 400, 401, 503 | server/routes/myalerts.js:429-443 |
 | POST | `/api/my-alerts/leaderboard` | S | `{ optout:boolean }` | `{ leaderboard_optout, rank }` | 400, 401, 503 | server/routes/myalerts.js:520-540 |
 | POST | `/api/my-alerts/community-reports-visibility` | S | `{ hide_community_reports:boolean }` | `{ hide_community_reports }` | 400, 401, 503 | server/routes/myalerts.js:581-595 |
+
+**Agenda** (docs/canal-agenda.md) : dans une app, ouvrir `links.*` avec le système (`webcal:` lance Calendrier sur iOS). La connexion directe à Google (`POST …/calendar/google/connect`) est réservée au site : elle est liée au navigateur par un cookie. `notify_channel` ne concerne que l'email et le push.
 
 **Règles du profil** (server/routes/myalerts.js:453-506) :
 - `country` vaut `null` ou un code de `COUNTRIES` (`FR, BE, CH, LU, CA, MC, AD, AUTRE`) (server/geo.js:7-16).

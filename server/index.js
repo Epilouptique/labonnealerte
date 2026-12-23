@@ -19,6 +19,7 @@ const forumRouter = require('./routes/forum');
 const communityReportsRouter = require('./routes/community-reports');
 const communitySourcesRouter = require('./routes/community-sources');
 const organizationsRouter = require('./routes/organizations');
+const { apiRouter: calendarApiRouter, pagesRouter: calendarPagesRouter } = require('./routes/calendar');
 const sitemapRouter = require('./routes/sitemap');
 const { cleanupExpired } = require('./sessions');
 const { startPoller, stopPoller, isCycleRunning } = require('./poller');
@@ -225,6 +226,7 @@ app.use('/api', communitySourcesRouter);
 app.use('/api', organizationsRouter);
 app.use('/api', require('./routes/municipal-events'));
 app.use('/api', require('./routes/app-api')); // application Android (fil APP-01)
+app.use('/api', calendarApiRouter); // canal agenda
 app.use('/api/dev', devRouter);
 // Connexion OAuth (Google / GitHub) — redirections serveur.
 app.use('/auth', authRouter);
@@ -365,6 +367,7 @@ app.use('/', forumRouter);
 app.use('/', pagesRouter);
 app.use('/', myAlertsPagesRouter);
 app.use('/', userTasksPagesRouter);
+app.use('/', calendarPagesRouter); // flux iCal /agenda/*.ics et retour OAuth Google Agenda
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A3) /favicon.ico : le site ne declare qu'un favicon SVG, mais les navigateurs et

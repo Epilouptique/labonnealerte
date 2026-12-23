@@ -107,6 +107,7 @@ function checkWithParams(paramsList) {
       state: 'active',
       since: windowStart,
       until: activeEnd,
+      event: { start: occ, end: activeEnd },
       message: `🎉 ${whenLabel(occ, now)} : ${c.label} — fête nationale (${c.fete}).`,
       url: PUBLIC_URL,
     };

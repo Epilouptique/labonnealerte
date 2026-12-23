@@ -746,3 +746,14 @@ TOUJOURS EN PLACE (dormant par défaut) — à retirer au prochain nettoyage.
   - Signalements communautaires (`server/routes/community-reports.js`) : ceux du relecteur ne sont visibles que par lui (GET) et ne peuvent pas être « rejoints » par un autre abonné (dédup par commune).
   - Propositions de source : inchangé, elles passent déjà par la modération (statut review), à refuser à la main.
 - Vérification manuelle restant à faire : se connecter en relecteur, créer un sujet, vérifier qu'il n'apparaît pas dans la rubrique depuis un autre compte mais s'ouvre par son lien.
+
+## Fil "canal agenda" (23/12/2026 ; CODÉ ET TESTÉ en local, NON DÉPLOYÉ, migration à faire)
+
+Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mise en service).
+- Troisième canal, opt-in, indépendant de l'email et du push : flux iCal privé `/agenda/<jeton>.ics` (Google, Apple, Outlook.com, Microsoft 365, autres) et connexion directe à Google Agenda, INERTE tant que `GOOGLE_CALENDAR_ENABLED` != 'true'.
+- 266 sources : 129 datées (dont 115 inscrites un an à l'avance), 13 avec une période, 124 sans date (inscrites au moment du déclenchement, masquables par le réglage « Seulement les alertes datées »).
+- NOUVEAU CONTRAT DE SOURCE : champ facultatif `event: { start, end? }` dans le résultat, la date réelle (`since` = ouverture de l'annonce). Source dont `until` n'est qu'une durée d'affichage : l'ajouter à `DISPLAY_UNTIL`.
+- Le code tolère l'absence de migration (email et push intacts entre `railway up` et `migrate.js`).
+- NON VÉRIFIÉ : ajout réel dans Google / Outlook / Apple et API Google réelle (simulée en test). À faire en production.
+- Apps Android et iOS : rien de fait. Les routes `/api/my-alerts/calendar` sont prêtes (contrat-api-app.md § 3.3) ; à porter dans les DEUX dépôts.
+- Constat annexe, non corrigé : `init.sql` échoue sur une base VIERGE (clé étrangère de `source_states`), déjà le cas avant ce fil. Sans effet en production. `scripts/test-sources-incident.js` a aussi 1 échec antérieur (lancement-spatial).

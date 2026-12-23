@@ -4,6 +4,8 @@
 // la factory active la source dans une FENÊTRE D'ANNONCE de N jours avant :
 //   state 'active' de (start - N jours) à (end || start)
 //   since = début de la fenêtre, until = end || start (fin de la période active)
+//   event = { start, end } : la date RÉELLE, que since (ouverture de l'annonce) ne dit pas ;
+//     champ facultatif de tout résultat de check(), lu par le canal agenda
 //   message = message(event, phase) où phase = 'before' (avant start) | 'during'
 //
 // Ajout d'une source calculée : créer un fichier mince qui appelle
@@ -54,7 +56,7 @@ function createCalendarSource(cfg) {
       if (now >= windowStart && now <= activeEnd) {
         const phase = now < ev.start ? 'before' : 'during';
         // URL par événement si fournie (ev.url), sinon URL générique de la source.
-        return { state: 'active', since: windowStart, until: activeEnd, message: message(ev, phase), url: (ev && ev.url) || url };
+        return { state: 'active', since: windowStart, until: activeEnd, message: message(ev, phase), url: (ev && ev.url) || url, event: { start: ev.start, end: activeEnd } };
       }
     }
     return { state: 'inactive', since: null, until: null, message: null, url };

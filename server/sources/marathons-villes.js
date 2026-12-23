@@ -55,7 +55,7 @@ async function checkWithParams(paramsList) {
     const message = now < start
       ? `${c.emoji} Bientôt : ${c.label}, ${formatAvecJour(start)}.`
       : `${c.emoji} Aujourd'hui : ${c.label} !`;
-    return { params, state: 'active', since: announce, until: end, message, url: c.url };
+    return { params, state: 'active', since: announce, until: end, message, url: c.url, event: { start, end } };
   });
 }
 

@@ -98,7 +98,7 @@ function checkWithParams(paramsList) {
         const message = during
           ? `🛍️ ${t.label} : soldes d'${saison} en cours, fin le ${formatJourMois(ev.end)}.`
           : `🛍️ ${t.label} : soldes d'${saison} du ${formatJourMois(ev.start)} au ${formatJourMois(ev.end)} (4 semaines).`;
-        return { params, state: 'active', since: windowStart, until: ev.end, message, url: PUBLIC_URL };
+        return { params, state: 'active', since: windowStart, until: ev.end, message, url: PUBLIC_URL, event: { start: ev.start, end: ev.end } };
       }
     }
     return inactive(params);
