@@ -535,7 +535,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sources WHERE id = 'beaujolais-nouveau');
 INSERT INTO source_states (source_id) SELECT 'beaujolais-nouveau'
 WHERE NOT EXISTS (SELECT 1 FROM source_states WHERE source_id = 'beaujolais-nouveau');
 
--- Source Steam (heuristique sur les soldes saisonnières) : requires_confirmation true.
+-- Source Steam (billets de lancement du blog officiel Steam) : requires_confirmation true.
 INSERT INTO sources (id, name, subtitle, description, type, badge, requires_confirmation, categories, display_order)
 SELECT 'soldes-steam', 'Soldes Steam', 'Les grandes soldes saisonnières',
   'Les grandes soldes Steam débarquent : des milliers de jeux en promo, et votre backlog qui tremble déjà.',

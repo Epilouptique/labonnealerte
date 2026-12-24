@@ -758,3 +758,10 @@ Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mis
 - Apps Android et iOS : portées sur la branche `canal-agenda` des deux dépôts (iOS : build 10 sur TestFlight ; Android : non livré).
 - Demande de Hugo le 23/12 au soir : UN INTERRUPTEUR PAR CANAL (Notification, E-mail, Agenda), plus de choix « Les deux ». `server/channels.js` est la seule vérité pour push et e-mail : elle lit et écrit ensemble `email_enabled` (site) et `notify_channel` (apps), qui pouvaient se contredire. `PUT /api/app/notify-channel` accepte `{ push?, email? }` et garde l'ancien format pour les versions installées. E-mail coupé et notification ouverte : les échéances partent en notification. SANS migration. Le serveur doit être déployé AVANT les nouvelles versions des apps.
 - Constat annexe, non corrigé : `init.sql` échoue sur une base VIERGE (clé étrangère de `source_states`), déjà le cas avant ce fil. Sans effet en production. `scripts/test-sources-incident.js` a aussi 1 échec antérieur (lancement-spatial).
+
+## Fil "soldes Steam manquées" (24/12/2026 ; commité, NON déployé)
+
+- CONSTAT : `soldes-steam` n'a JAMAIS déclenché depuis sa création (juillet 2026). Soldes d'automne (01/10) et d'hiver (17/12) manquées. Steam ne renvoie plus les spotlights numérotés de `featuredcategories` : réponse 200 sans le mot cherché, donc « inactive » sans erreur (3 timeouts seulement dans `source_events`).
+- CORRECTION : `server/sources/soldes-steam.js` lit les billets de lancement du blog officiel Steam (`ISteamNews/GetNewsForApp`, appid 593110, sans clé) ; date de fin lue dans le billet, repli 7 ou 14 jours selon la saison. Zéro billet reçu = erreur, plus de silence. Test : `node scripts/test-soldes-steam.js [--live]`. SANS migration ; `requires_confirmation` reste true.
+- EFFET AU DÉPLOIEMENT : les soldes d'hiver étant en cours jusqu'au 04/01/2027 19 h, l'alerte part après deux cycles.
+- LEÇON : une source heuristique qui ne trouve « rien » doit distinguer « pas d'événement » de « la structure a changé ».
