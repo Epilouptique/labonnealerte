@@ -755,7 +755,7 @@ Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mis
 - NOUVEAU CONTRAT DE SOURCE : champ facultatif `event: { start, end? }` dans le résultat, la date réelle (`since` = ouverture de l'annonce). Source dont `until` n'est qu'une durée d'affichage : l'ajouter à `DISPLAY_UNTIL`.
 - Le code tolère l'absence de migration (email et push intacts entre `railway up` et `migrate.js`).
 - NON VÉRIFIÉ : ajout réel dans Google / Outlook / Apple et API Google réelle (simulée en test). À faire en production.
-- Apps Android et iOS : portées sur la branche `canal-agenda` des deux dépôts (iOS : build 10 sur TestFlight ; Android : non livré).
+- Apps Android et iOS : portées sur la branche `canal-agenda` des deux dépôts (iOS : build 11 sur TestFlight, fusionnée dans `ipad-mac` ; Android : fusionné dans `main` le 24/12, non livré).
 - Demande de Hugo le 23/12 au soir : UN INTERRUPTEUR PAR CANAL (Notification, E-mail, Agenda), plus de choix « Les deux ». `server/channels.js` est la seule vérité pour push et e-mail : elle lit et écrit ensemble `email_enabled` (site) et `notify_channel` (apps), qui pouvaient se contredire. `PUT /api/app/notify-channel` accepte `{ push?, email? }` et garde l'ancien format pour les versions installées. E-mail coupé et notification ouverte : les échéances partent en notification. SANS migration. Le serveur doit être déployé AVANT les nouvelles versions des apps.
 - Constat annexe, non corrigé : `init.sql` échoue sur une base VIERGE (clé étrangère de `source_states`), déjà le cas avant ce fil. Sans effet en production. `scripts/test-sources-incident.js` a aussi 1 échec antérieur (lancement-spatial).
 
@@ -765,3 +765,11 @@ Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mis
 - CORRECTION : `server/sources/soldes-steam.js` lit les billets de lancement du blog officiel Steam (`ISteamNews/GetNewsForApp`, appid 593110, sans clé) ; date de fin lue dans le billet, repli 7 ou 14 jours selon la saison. Zéro billet reçu = erreur, plus de silence. Test : `node scripts/test-soldes-steam.js [--live]`. SANS migration ; `requires_confirmation` reste true.
 - VÉRIFIÉ EN PRODUCTION : alerte activée le 24/12 à 11 h 31, fin au 04/01/2027. Envoi direct : email 0, push 0. Le seul abonné a choisi « Notification » seule et n'a aucun appareil push enregistré ; l'app Android relève l'événement elle-même (toutes les 15 min environ), l'iPhone ne reçoit rien dans ce cas.
 - LEÇON : une source heuristique qui ne trouve « rien » doit distinguer « pas d'événement » de « la structure a changé ».
+
+## Fil "aucun appareil enregistré" (24/12/2026 ; correctif iOS poussé, PAS ENCORE DANS UNE BUILD)
+
+- CONSTAT EN BASE (lecture seule) : `push_subscriptions` ne contient qu'une ligne, un iPhone enregistré le 01/12 sur le compte 84. Le compte 80 de Hugo n'en a aucune et n'a qu'une session, du 18/12.
+- SERVEUR : routes `/api/push/*` et envoi relus, rien à corriger. Il supprime un appareil quand Expo répond DeviceNotRegistered, ce qui est voulu.
+- DÉFAUT iOS : l'app retenait « déjà enregistré » dans le trousseau et ne renvoyait plus rien, même après cette suppression. Corrigé dans le dépôt iOS (`ipad-mac`) : renvoi à chaque lancement. Contournement avant la build : se déconnecter puis se reconnecter.
+- NON PROUVÉ : que ce soit la cause pour l'iPhone de Hugo. Autres explications : iPhone connecté à un autre compte, ou autorisation refusée.
+- ANDROID : sans ntfy, aucun appareil n'est enregistré, c'est normal ; l'app relève les alertes toutes les 15 min environ, seulement si elle est connectée. L'app de debug du Nokia ne l'est pas.
