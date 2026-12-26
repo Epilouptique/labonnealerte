@@ -12,6 +12,7 @@
 // entière va de minuit à minuit, fin EXCLUE, comme dans iCal et chez Google.
 'use strict';
 const crypto = require('crypto');
+const { alertInfo } = require('./alert-info');
 
 const DAY_MS = 24 * 3600 * 1000;
 const INSTANT_MS = 30 * 60 * 1000;
@@ -154,6 +155,52 @@ async function syncEpisode(pool, sourceId, params, result) {
   }
 }
 
+/* ── Rattrapage : alertes DÉJÀ en cours quand l'abonné active l'agenda ─────────── */
+
+// Dernier résultat actif de chaque source (et combinaison), tenu par le poller. En mémoire :
+// une seule instance, et le premier cycle après un démarrage le remplit. `event` n'est pas
+// en base, d'où ce choix plutôt qu'une lecture de source_states.
+const current = new Map();
+const currentKey = (sourceId, params) => sourceId + '|' + (params ? JSON.stringify(Object.entries(params).sort()) : '');
+function noteCurrent(sourceId, params, result) {
+  if (result) current.set(currentKey(sourceId, params), result);
+  else current.delete(currentKey(sourceId, params));
+}
+
+// Inscrit les alertes suivies, en cours et datées qui manquent à l'agenda de l'abonné.
+// Les 'instant' sont laissés de côté : leur moment est passé.
+async function catchUpNow(pool, subscriberId, now = new Date()) {
+  if (!current.size) return 0;
+  const { rows } = await pool.query(
+    `SELECT sub.source_id, sub.params, s.name, s.params_schema FROM subscriptions sub JOIN sources s ON s.id = sub.source_id
+      WHERE sub.subscriber_id = $1 AND sub.muted = false AND s.enabled = true`, [subscriberId]);
+  let added = 0;
+  for (const r of rows) {
+    const result = current.get(currentKey(r.source_id, r.params));
+    if (!result) continue;
+    const e = entryFromAlert(alertInfo(r.source_id, r, r.params, result), { sourceId: r.source_id, params: r.params, episode: result }, now);
+    if (e.kind === 'instant' || e.ends_at <= now) continue;
+    // Identité stable : deux lectures simultanées n'inscrivent qu'un événement.
+    if (e.kind === 'period') e.uid = sha1(['current', currentKey(r.source_id, r.params), e.starts_at.toISOString()].join('|'));
+    const ins = await pool.query(
+      `INSERT INTO calendar_entries (subscriber_id, uid, source_id, params, kind, title, description, url, starts_at, ends_at, all_day)
+       SELECT $1::int, $2, $3::varchar, $4::jsonb, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11::boolean
+        WHERE NOT EXISTS (SELECT 1 FROM calendar_entries WHERE subscriber_id = $1::int AND source_id = $3::varchar
+                             AND params IS NOT DISTINCT FROM $4::jsonb AND (ends_at > $12::timestamptz OR created_at >= $13::timestamptz))
+       ON CONFLICT (subscriber_id, uid) DO NOTHING`,
+      [subscriberId, e.uid, e.source_id, e.params ? JSON.stringify(e.params) : null, e.kind, e.title,
+        e.description, e.url, e.starts_at, e.ends_at, e.all_day, now, toDate(result.since)]);
+    added += ins.rowCount;
+  }
+  return added;
+}
+
+// Une panne du rattrapage ne prive pas l'abonné du reste de son agenda.
+async function catchUp(pool, subscriberId, now) {
+  try { return await catchUpNow(pool, subscriberId, now); }
+  catch (err) { console.error(`[agenda] rattrapage, abonné #${subscriberId} :`, err.message); return 0; }
+}
+
 async function purgeOld(pool) {
   await pool.query(`DELETE FROM calendar_entries WHERE ends_at < NOW() - INTERVAL '${KEEP_DAYS} days'`);
   await pool.query(`DELETE FROM calendar_google_events WHERE starts_at < NOW() - INTERVAL '${KEEP_DAYS * 2} days'`);
@@ -222,5 +269,5 @@ async function buildEntries(pool, sub, now = new Date(), calendarSources) {
 
 module.exports = {
   normalizeSpan, timelessMessage, shortTitle, entryFromAlert, recordAlert, syncEpisode, purgeOld,
-  buildEntries, dayKey, sha1, DISPLAY_UNTIL,
+  noteCurrent, catchUp, buildEntries, dayKey, sha1, DISPLAY_UNTIL,
 };

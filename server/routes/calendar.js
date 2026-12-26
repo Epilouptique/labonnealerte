@@ -6,7 +6,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../db');
 const { authenticate } = require('../sessions');
-const { buildEntries } = require('../calendar-entries');
+const { buildEntries, catchUp } = require('../calendar-entries');
 const { renderIcs } = require('../ics');
 const google = require('../google-calendar');
 
@@ -158,6 +158,7 @@ pagesRouter.get('/agenda/:file', async (req, res, next) => {
   try {
     const { rows } = await pool.query('SELECT id, calendar_enabled, calendar_scope FROM subscribers WHERE calendar_feed_key = $1', [key]);
     if (!rows.length) return next();
+    if (rows[0].calendar_enabled) await catchUp(pool, rows[0].id);
     // Canal coupé : agenda VIDE et non 404, sinon les événements resteraient affichés.
     const entries = rows[0].calendar_enabled ? await buildEntries(pool, rows[0]) : [];
     res.set({

@@ -6,13 +6,13 @@ const { sendPromoAlert, sendDeferredDigest } = require('./mailer');
 const { sendToSource, sendToSourceParams, sendToSubscriber } = require('./webpush');
 const { isQuietNow } = require('./quiet-hours');
 const { cleanupExpired } = require('./sessions');
-const { resolveLabel } = require('./params');
 const { pushOn, emailOn } = require('./channels'); // interrupteurs Notification / E-mail
 const { buildExternalSource } = require('./external');
 const { buildEngineSource } = require('./sources/lib/source-lifecycle');
 const { deliverToSubscribers } = require('./notify-delivery'); // livraison partagée (extraite)
 const calendarEntries = require('./calendar-entries'); // canal agenda
 const googleCalendar = require('./google-calendar');
+const { alertInfo } = require('./alert-info');
 const { trackDomain } = require('./doomname');
 const { runProbe } = require('./leboncoin-promo-probe'); // Sonde de contrôle leboncoin, TEMPORAIRE (cf. startPoller)
 const { runUserTaskNotify } = require('./user-tasks-notify'); // V3 échéances (cron quotidien, cf. startPoller)
@@ -93,19 +93,13 @@ async function dispatchAlert(sourceId, params, info, episode) {
 }
 
 async function notifySourceSubscribers(sourceId, result = {}) {
-  let name = sourceId;
-  try {
-    const { rows } = await pool.query('SELECT name FROM sources WHERE id = $1', [sourceId]);
-    if (rows[0]) name = rows[0].name;
-  } catch (err) { /* nom de repli = id */ }
+  await dispatchAlert(sourceId, null, alertInfo(sourceId, await readSourceRow(sourceId), null, result), result);
+}
 
-  await dispatchAlert(sourceId, null, {
-    id: sourceId,
-    name,
-    message: result.message || null,
-    url: result.url || null,
-    statusUrl: `https://labonnealerte.fr/source/${sourceId}/statut`,
-  }, result);
+// { name, params_schema }, ou null si la lecture échoue (l'alerte part avec l'id pour nom).
+async function readSourceRow(sourceId) {
+  try { return (await pool.query('SELECT name, params_schema FROM sources WHERE id = $1', [sourceId])).rows[0] || null; }
+  catch (err) { return null; }
 }
 
 async function getState(sourceId) {
@@ -254,7 +248,7 @@ const KIND_LOG = {
 };
 
 // Applique une décision de transition via un « store » abstrait (broadcast ou
-// paramétré). store : { getState, getStoredSince, writeState, logEvent, syncCalendar, notify }.
+// paramétré). store : { getState, getStoredSince, writeState, logEvent, syncCalendar, noteCurrent, notify }.
 async function applyResult(store, label, result, requiresConfirmation) {
   const current = await store.getState();
   if (current === null) {
@@ -274,12 +268,15 @@ async function applyResult(store, label, result, requiresConfirmation) {
   // Agenda : la fin d'une période déjà inscrite suit la source.
   if (d.kind === 'refresh') await store.syncCalendar(result);
   if (d.kind === 'deactivated') await store.syncCalendar(null);
+  if (d.notify || d.newState !== 'active') store.noteCurrent(null);
   if (d.event) await store.logEvent(d.event, d.event === 'deactivated' ? null : result.message);
   console.log('[poller] ' + KIND_LOG[d.kind](label));
   if (d.notify) {
     try { await store.notify(result); }
     catch (err) { console.error(`[poller] ${label} : échec envoi alertes :`, err.message); }
   }
+  // APRÈS l'envoi, qui inscrit déjà l'alerte : le rattrapage de l'agenda ne la double pas.
+  if (d.newState === 'active') store.noteCurrent(result);
 }
 
 // ── Persistance opt-in des références anti-rétroactives ──────────────────────
@@ -379,6 +376,7 @@ async function processSource(source, requiresConfirmation = true) {
     writeState: (state, fields) => writeState(source.id, state, fields),
     logEvent: (event, message) => logEvent(source.id, event, message),
     syncCalendar: (res) => calendarEntries.syncEpisode(pool, source.id, null, res),
+    noteCurrent: (res) => calendarEntries.noteCurrent(source.id, null, res),
     notify: (res) => notifySourceSubscribers(source.id, res),
   };
   await applyResult(store, source.id, result, requiresConfirmation);
@@ -445,27 +443,7 @@ async function confirmedEmailsForSourceParams(sourceId, params) {
 }
 
 async function notifyParamSubscribers(sourceId, params, result = {}) {
-  let name = sourceId;
-  let schema = null;
-  try {
-    const { rows } = await pool.query('SELECT name, params_schema FROM sources WHERE id = $1', [sourceId]);
-    if (rows[0]) { name = rows[0].name; schema = rows[0].params_schema || null; }
-  } catch (err) { /* repli = id */ }
-
-  // Libellé résolu via le schéma (ex. « Vigilance météo — Hautes-Alpes »).
-  const value = resolveLabel(schema, params) || Object.values(params || {}).join(', ');
-  const resolved = value ? `${name} — ${value}` : name;
-
-  const qs = Object.keys(params || {})
-    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(params[k])}`).join('&');
-
-  await dispatchAlert(sourceId, params, {
-    id: sourceId,
-    name: resolved,
-    message: result.message || null,
-    url: result.url || null,
-    statusUrl: `https://labonnealerte.fr/source/${sourceId}/statut${qs ? '?' + qs : ''}`,
-  }, result);
+  await dispatchAlert(sourceId, params, alertInfo(sourceId, await readSourceRow(sourceId), params, result), result);
 }
 
 // Collecte les combinaisons EFFECTIVEMENT souscrites, appelle checkWithParams
@@ -529,6 +507,7 @@ async function processParamSource(source, requiresConfirmation = true) {
       writeState: (state, fields) => writeParamState(source.id, params, state, fields),
       logEvent: (event, message) => logParamEvent(source.id, params, event, message),
       syncCalendar: (r) => calendarEntries.syncEpisode(pool, source.id, params, r),
+      noteCurrent: (r) => calendarEntries.noteCurrent(source.id, params, r),
       notify: (r) => notifyParamSubscribers(source.id, params, r),
     };
     try {
@@ -809,7 +788,8 @@ function startPoller() {
   );
   console.log(`[poller] Planification active : "${SCHEDULE}" (toutes les 30 min)`);
   // Premier passage immédiat pour voir le comportement sans attendre 30 min.
-  runCycle();
+  // Agenda : les alertes en cours ne sont connues qu'après ce passage (calendarEntries.noteCurrent).
+  runCycle().then(() => googleCalendar.resyncAll());
   cron.schedule(SCHEDULE, runCycle);
 
   // SONDE DE CONTRÔLE TEMPORAIRE — À DÉMONTER après validation de 2-3 week-ends de

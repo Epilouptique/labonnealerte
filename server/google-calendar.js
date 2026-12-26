@@ -9,7 +9,7 @@
 'use strict';
 const crypto = require('crypto');
 const { pool } = require('./db');
-const { buildEntries, dayKey, sha1 } = require('./calendar-entries');
+const { buildEntries, catchUp, dayKey, sha1 } = require('./calendar-entries');
 const { describe } = require('./ics');
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
@@ -128,6 +128,7 @@ function toGoogleEvent(e) {
 async function syncOne(row) {
   // Baissé AVANT la lecture : une alerte qui arrive pendant le passage le relève.
   await pool.query('UPDATE calendar_google SET dirty = false WHERE subscriber_id = $1', [row.subscriber_id]);
+  if (row.calendar_enabled) await catchUp(pool, row.subscriber_id);
   const entries = row.calendar_enabled ? await buildEntries(pool, { id: row.subscriber_id, calendar_scope: row.calendar_scope }) : [];
   const known = new Map((await pool.query('SELECT uid, hash, starts_at FROM calendar_google_events WHERE subscriber_id = $1', [row.subscriber_id]))
     .rows.map((r) => [r.uid, r]));
@@ -200,4 +201,11 @@ async function syncDue() {
   } finally { running = false; }
 }
 
-module.exports = { isEnabled, authUrl, connect, disconnect, prepareRevoke, syncDue, encrypt, decrypt, SCOPE };
+// Au démarrage : revoir chaque abonné sans attendre l'heure. Sans changement, aucun appel à Google.
+async function resyncAll() {
+  if (!isEnabled()) return;
+  try { await pool.query("UPDATE calendar_google SET dirty = true WHERE status = 'active'"); await syncDue(); }
+  catch (err) { console.error('[agenda] reprise Google :', err.message); }
+}
+
+module.exports = { isEnabled, resyncAll, authUrl, connect, disconnect, prepareRevoke, syncDue, encrypt, decrypt, SCOPE };

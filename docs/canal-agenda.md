@@ -26,6 +26,7 @@ Comptage du 23/12/2026 sur les 266 sources surveillées et activées dans `init.
 | `instant` | 124 : statuts de services, nouvelles versions, retours en stock, séismes, rappels produits, veilles… | 30 minutes, au moment des faits ou du déclenchement |
 
 - Les 115 sources calculées sont inscrites **un an à l'avance**, dès l'abonnement. Les 14 autres apparaissent quand l'alerte part (préavis de la source).
+- Une alerte **déjà en cours** quand l'abonné active l'agenda, connecte Google ou s'abonne est rattrapée (`catchUp`) si elle porte une date ou une période encore ouverte ; un `instant` passé ne l'est pas. Le poller garde le dernier résultat actif en mémoire (`noteCurrent`). Délai : à la connexion et à chaque lecture du flux ; sinon au passage horaire vers Google.
 - Les échéances personnelles (« Tâche à échéance », mode date) sont inscrites à leur date.
 - Les événements municipaux suivent `starts_at` / `ends_at` ; sans début, au moment de l'envoi.
 - Période : la fin suit la source tant que l'alerte est active, et se cale sur maintenant quand elle s'arrête. Au-delà de 31 jours, traitée en `instant`.
@@ -40,7 +41,7 @@ Comptage du 23/12/2026 sur les 266 sources surveillées et activées dans `init.
 
 | Fichier | Rôle |
 |---|---|
-| `server/calendar-entries.js` | Règles ci-dessus, écriture (`recordAlert`, `syncEpisode`), lecture (`buildEntries`) |
+| `server/calendar-entries.js` | Règles ci-dessus, écriture (`recordAlert`, `syncEpisode`, `catchUp`), lecture (`buildEntries`) |
 | `server/ics.js` | Rendu iCalendar |
 | `server/google-calendar.js` | OAuth, chiffrement, synchronisation |
 | `server/routes/calendar.js` | API, flux, retour OAuth |

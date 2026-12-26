@@ -50,6 +50,20 @@ const entry = (episode, sourceId = 'x', message = 'Message', key) => entryFromAl
   const inst = { query: async (sql) => ({ rows: /FROM calendar_entries/.test(sql) ? [entry({ since: NOW })] : [] }) };
   ok((await buildEntries(inst, { id: 1, calendar_scope: 'dated' }, new Date(), [])).length === 0, 'réglage « datées » : pas d\'instant');
 
+  console.log('Alerte déjà en cours à l\'activation');
+  const { noteCurrent, catchUp } = require('../server/calendar-entries');
+  const added = [];
+  const followed = ['soldes', 'version', 'finie', 'autre'].map((id) => ({ source_id: id, params: null, name: id }));
+  const pool = { query: async (sql, args) => (/^INSERT/.test(sql) ? (added.push(args), { rowCount: 1 }) : { rows: followed }) };
+  noteCurrent('soldes', null, { since: at('2026-12-17T19:00:00+01:00'), until: at('2027-01-04T19:00:00+01:00'), message: 'Soldes' });
+  noteCurrent('version', null, { since: at('2026-12-20T09:00:00+01:00'), until: null, message: 'v2' });
+  noteCurrent('finie', null, { since: at('2026-12-20T09:00:00+01:00'), until: at('2026-12-22T09:00:00+01:00'), message: 'Fini' });
+  await catchUp(pool, 1, NOW); await catchUp(pool, 1, NOW);
+  ok(added.length === 2 && added.every((x) => x[2] === 'soldes'), 'période ouverte rattrapée ; instant passé, période finie et source calme ignorés');
+  ok(added[0][1] === added[1][1] && +added[0][8] === +at('2026-12-17T19:00:00+01:00'), 'identité stable, vrai début conservé');
+  noteCurrent('soldes', null, null); added.length = 0; await catchUp(pool, 1, NOW);
+  ok(added.length === 0, 'alerte terminée : plus de rattrapage');
+
   console.log('Rendu iCal');
   const ics = renderIcs([Object.assign(entry({ event: { start: at('2026-12-25T00:00:00+01:00') } }, 'y', 'Été, prix; barré\\ 🎄\nligne ' + 'é'.repeat(80)), {})], NOW);
   const lines = ics.split('\r\n');
