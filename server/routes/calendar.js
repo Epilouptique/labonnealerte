@@ -88,12 +88,16 @@ apiRouter.post('/my-alerts/calendar/rotate', route('POST /calendar/rotate', asyn
   await pool.query('UPDATE subscribers SET calendar_feed_key = $2 WHERE id = $1', [auth.id, newKey()]);
 }));
 
-/* ── Google : le `state` est lié à l'abonné ET au navigateur (cookie) ─────────── */
-// Sans le cookie, on pourrait faire valider à quelqu'un d'autre une connexion préparée
-// avec son propre compte LaBonneAlerte. En mémoire : une seule instance (comme auth.js).
+/* ── Google : le `state` est lié à l'abonné ET à celui qui revient de Google ──── */
+// Sans cela, on pourrait faire valider à quelqu'un d'autre une connexion préparée avec son
+// propre compte LaBonneAlerte. En mémoire : une seule instance (comme auth.js).
+//   - site : cookie posé au départ, exigé au retour ;
+//   - apps : le retour ne connecte RIEN, il rend le code à l'app (labonnealerte://agenda),
+//     qui le renvoie avec sa session à /google/finish ; un autre compte est refusé.
 const states = new Map();
 const STATE_MS = 10 * 60 * 1000;
 const COOKIE = 'lba_agenda';
+const APP_RETURN = 'labonnealerte://agenda';
 const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: BASE_URL.startsWith('https:'), path: '/auth/google-agenda' };
 
 apiRouter.post('/my-alerts/calendar/google/connect', route('POST /google/connect', async (auth, req, res) => {
@@ -101,10 +105,25 @@ apiRouter.post('/my-alerts/calendar/google/connect', route('POST /google/connect
   const now = Date.now();
   for (const [k, v] of states) if (v.expires < now) states.delete(k);
   const state = crypto.randomBytes(24).toString('hex');
-  states.set(state, { id: auth.id, expires: now + STATE_MS });
-  res.cookie(COOKIE, state, Object.assign({ maxAge: STATE_MS }, cookieOptions));
+  const app = (req.body || {}).app === true;
+  states.set(state, { id: auth.id, app, expires: now + STATE_MS });
+  if (!app) res.cookie(COOKIE, state, Object.assign({ maxAge: STATE_MS }, cookieOptions));
   res.status(200).json({ url: google.authUrl(state) });
   return false;
+}));
+
+// Fin de la connexion depuis une app : { state, code } reçus par labonnealerte://agenda.
+apiRouter.post('/my-alerts/calendar/google/finish', route('POST /google/finish', async (auth, req, res) => {
+  const { state, code } = req.body || {};
+  const entry = states.get(String(state || ''));
+  if (!google.isEnabled() || !entry || !entry.app || entry.id !== auth.id || entry.expires < Date.now() || typeof code !== 'string' || !code) {
+    res.status(400).json({ error: 'Connexion Google expirée, recommencez' });
+    return false;
+  }
+  states.delete(String(state));
+  await google.connect(auth.id, code);
+  google.syncDue(); // premier remplissage sans attendre le cron ; gère ses propres erreurs
+  return undefined;
 }));
 
 apiRouter.delete('/my-alerts/calendar/google', route('DELETE /google', async (auth) => { await google.disconnect(auth.id); }));
@@ -113,6 +132,11 @@ pagesRouter.get('/auth/google-agenda/callback', async (req, res) => {
   const back = (result) => res.redirect(`/?agenda=${result}#mon-compte`);
   const state = String(req.query.state || '');
   const entry = states.get(state);
+  if (entry && entry.app) {
+    // Refus chez Google : pas de code, l'app affiche l'échec.
+    const params = new URLSearchParams(req.query.code ? { state, code: String(req.query.code) } : { state });
+    return res.redirect(`${APP_RETURN}?${params}`);
+  }
   states.delete(state);
   const cookie = new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]+)`).exec(req.headers.cookie || '');
   res.clearCookie(COOKIE, cookieOptions);

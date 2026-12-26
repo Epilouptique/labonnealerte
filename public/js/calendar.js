@@ -64,10 +64,7 @@
     var g = cfg.google;
     if (!g.available) return '';
     var on = g.status === 'active';
-    var sub = on ? 'Vos alertes arrivent dans l\'agenda « LaBonneAlerte » en quelques minutes.'
-      : g.status === 'disconnected' ? 'La connexion a été interrompue. Reconnectez votre compte.'
-        : 'Vos alertes y arrivent en quelques minutes.';
-    return '<div class="notif-row"><div class="notif-txt"><strong>Google Agenda</strong><span class="notif-sub">' + sub + '</span></div>' +
+    return '<div class="notif-row"><div class="notif-txt"><strong>Google Agenda</strong></div>' +
       '<button type="button" class="pref-chip" id="calendar-google">' +
       (on ? 'Déconnecter' : g.status === 'disconnected' ? 'Reconnecter' : 'Connecter') + '</button></div>';
   }
@@ -80,9 +77,7 @@
     if (cfg.enabled && cfg.links) {
       // Connexion directe disponible : pas de lien Google en plus, il ferait doublon.
       html += googleRow() +
-        '<div class="notif-row pref-interests-row"><div class="notif-txt"><strong>Ajouter à</strong>' +
-        '<span class="notif-sub">À faire une fois. ' + (cfg.google.available ? '' : 'Google actualise ses agendas en 8 à 24 h, ') +
-        (cfg.google.available ? 'Outlook et Apple s\'actualisent' : 'Outlook et Apple') + ' en quelques heures.</span></div><div class="pref-chips">' +
+        '<div class="notif-row pref-interests-row"><div class="notif-txt"><strong>Ajouter à</strong></div><div class="pref-chips">' +
         (cfg.google.available ? '' : link('google', 'Google Agenda')) +
         link('apple', 'Apple') + link('outlook', 'Outlook.com') + link('microsoft365', 'Microsoft 365') +
         '<button type="button" class="pref-chip" id="calendar-copy">Copier le lien</button></div></div>' +
@@ -90,9 +85,8 @@
         '<select class="pref-select" id="calendar-scope" aria-label="Alertes inscrites à l\'agenda">' +
         '<option value="all"' + (cfg.scope === 'all' ? ' selected' : '') + '>Toutes</option>' +
         '<option value="dated"' + (cfg.scope === 'dated' ? ' selected' : '') + '>Seulement les alertes datées</option></select></div>' +
-        '<div class="notif-row"><div class="notif-txt"><strong>Lien privé</strong>' +
-        '<span class="notif-sub">Qui a ce lien voit vos alertes. En changer coupe l\'ancien.</span></div>' +
-        '<button type="button" class="pref-chip" id="calendar-rotate">Changer le lien</button></div>';
+        '<div class="notif-row"><div class="notif-txt"><strong>Lien privé</strong></div>' +
+        '<button type="button" class="pref-chip" id="calendar-rotate">Réinitialiser</button></div>';
     }
     mount.innerHTML = html + '</div>';
   }
@@ -102,7 +96,10 @@
     var btn = e.target.closest('button');
     if (!btn) return;
     if (btn.id === 'calendar-toggle') return void apply(call('POST', '', { enabled: !cfg.enabled }), btn.id);
-    if (btn.id === 'calendar-rotate') return void apply(call('POST', '/rotate'), btn.id, 'Lien changé : ajoutez-le de nouveau');
+    if (btn.id === 'calendar-rotate') {
+      if (!window.confirm('Réinitialiser le lien privé ? Les agendas déjà reliés par ce lien ne recevront plus vos alertes.')) return;
+      return void apply(call('POST', '/rotate'), btn.id, 'Nouveau lien : ajoutez-le de nouveau');
+    }
     if (btn.id === 'calendar-copy') {
       try { await navigator.clipboard.writeText(cfg.feed_url); flash('Lien copié ✓', true); }
       catch (err) { flash('Copie impossible', false); }

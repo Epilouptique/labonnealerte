@@ -9,6 +9,8 @@ Troisième canal de diffusion, à côté de l'email et du push : chaque alerte s
 | Flux iCal privé (`/agenda/<jeton>.ics`) | Google, Apple, Outlook.com, Microsoft 365, Proton, Thunderbird, Nextcloud… | Celui de l'agenda : Google 8 à 24 h, Outlook environ 3 h (parfois plus de 24 h), Apple 1 à 3 h | Aucun |
 | Connexion directe à Google Agenda | Google | 2 minutes | `GOOGLE_CALENDAR_ENABLED=true` + console Google |
 
+**Sur téléphone, l'app Google Agenda ne sait pas s'abonner à une adresse** (aide Google : ordinateur obligatoire). Les apps ne proposent donc Google que par la connexion directe. Sur iPhone, « Calendrier Apple » demande l'app Calendrier d'Apple ; si elle a été supprimée, iOS propose de la réinstaller, et `canOpenURL` ne permet pas de le savoir d'avance.
+
 Le délai du flux est décidé par l'agenda, pas par nous. Le flux annonce une heure (`REFRESH-INTERVAL`), que Google et Outlook ignorent. C'est la raison d'être de la connexion directe.
 
 Écartés : Microsoft Graph (même principe que Google, à ajouter si la demande existe : il faut une application Azure) et l'écriture directe chez Apple (aucune API ; CalDAV exigerait un mot de passe d'application iCloud).
@@ -50,9 +52,9 @@ Tables : `calendar_entries`, `calendar_google`, `calendar_google_events` ; colon
 
 ## Sécurité
 
-- L'adresse du flux est un secret : clé aléatoire en base et signature HMAC (`TOKEN_HASH_SECRET`) absente de la base. « Changer le lien » révoque l'ancienne. Jamais mise en cache (`no-store`), non indexée.
+- L'adresse du flux est un secret : clé aléatoire en base et signature HMAC (`TOKEN_HASH_SECRET`) absente de la base. « Réinitialiser » (site seulement) révoque l'ancienne. Jamais mise en cache (`no-store`), non indexée.
 - Changer `TOKEN_HASH_SECRET` invalide toutes les adresses de flux et les connexions Google.
-- Google : droit `calendar.app.created`, limité aux agendas créés par LaBonneAlerte. Jeton chiffré (AES-256-GCM) et révoqué à la déconnexion ou à la suppression du compte. Le `state` OAuth est lié au navigateur par cookie.
+- Google : droit `calendar.app.created`, limité aux agendas créés par LaBonneAlerte. Jeton chiffré (AES-256-GCM) et révoqué à la déconnexion ou à la suppression du compte. Le `state` OAuth est lié au navigateur par cookie sur le site. Dans les apps, le retour de Google rend le code à l'app (`labonnealerte://agenda`), qui le renvoie avec sa session à `POST /api/my-alerts/calendar/google/finish` : le compte qui finit doit être celui qui a commencé.
 
 ## Mise en service
 
