@@ -54,7 +54,7 @@ Le script imprime un objet JSON. Analyse chaque section :
 
 - `failing_sources` — **le signal qui fait foi.** Sources avec ≥ 2 échecs sur
   7 jours. Pour chacune : distingue une panne réelle (à signaler) d'une cause
-  connue/attendue (clé API absente comme `SNCF_API_KEY`, blocage anti-bot
+  connue/attendue (clé API absente, blocage anti-bot
   DataDome sur leboncoin, 502 transitoire d'une API tierce…). Croise avec
   l'état du projet avant de crier au feu.
 - `stale_states` — **signal SECONDAIRE.** ⚠️ Tiens compte du `caveat` renvoyé

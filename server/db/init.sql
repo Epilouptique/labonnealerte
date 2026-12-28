@@ -4354,7 +4354,7 @@ UPDATE sources SET description_long = 'Un rappel à l''approche de la Semaine Bl
 UPDATE sources SET description_long = 'Le calendrier des grandes semaines de la mode et salons professionnels : Paris (Haute Couture, Homme), Milan (Moda Donna, Moda Uomo), Who''s Next, Maison & Objet. Dates officielles des organisateurs (fhcm.paris, cameramoda.it…).' WHERE id = 'semaines-mode';
 UPDATE sources SET description_long = 'Les actualités officielles de service-public.gouv.fr pour les particuliers, au fil de l''eau (démarches, aides, tarifs réglementés, droits). Distincte du rappel calendaire « Ce qui change au 1er du mois » : ici chaque annonce individuelle.' WHERE id = 'service-public-actualites';
 UPDATE sources SET description_long = 'Un rappel autour des revalorisations annuelles : le SMIC au 1er janvier, plusieurs prestations sociales et retraites au 1er janvier et au 1er avril. Sans montant (fixé par décret).' WHERE id = 'smic-revalorisation';
-UPDATE sources SET description_long = 'Alerte quand une grève ou un mouvement social provoque de grandes perturbations sur le réseau ferroviaire national. Données Navitia / SNCF.' WHERE id = 'sncf-perturbations';
+UPDATE sources SET description_long = 'Alerte quand une grève ou un mouvement social provoque de perturbations dans au moins cinq régions à la fois. Les grèves locales, presque quotidiennes, ne déclenchent rien. Données ouvertes SNCF Voyageurs (licence ODbL).' WHERE id = 'sncf-perturbations';
 UPDATE sources SET description_long = 'Les rendez-vous d''identité et d''institutions du Québec : Journée nationale des peuples autochtones (21 juin), jour du déménagement (1er juillet) et élections générales provinciales. Sans doublon avec les jours fériés.' WHERE id = 'societe-quebec';
 UPDATE sources SET description_long = 'Les dates de soldes (4 semaines) pour le territoire d''outre-mer de votre choix, selon les règles dérogatoires de l''arrêté du 27 mai 2019 : Guadeloupe, Martinique, Guyane, La Réunion (saisons australes), Mayotte, Saint-Pierre-et-Miquelon, Saint-Barthélemy, Saint-Martin.' WHERE id = 'soldes-outremer';
 UPDATE sources SET description_long = 'Alerte au lancement des grandes soldes saisonnières Steam (été, hiver, automne, printemps). Des milliers de jeux PC en promo.' WHERE id = 'soldes-steam';
@@ -5254,3 +5254,20 @@ CREATE TABLE IF NOT EXISTS calendar_google_events (
   starts_at     TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (subscriber_id, uid)
 );
+
+-- ================================================================
+-- Info trafic de mon réseau (28/12/2026). Source PARAMÉTRÉE : grève ou interruption de
+-- service sur le réseau choisi, d'après les flux GTFS-RT en open data. Détail et liste des
+-- réseaux : server/sources/info-trafic-reseau.js (params_schema ci-dessous = même liste).
+-- Insérée en statut 'review' : la publication reste une décision admin.
+-- ================================================================
+INSERT INTO sources (id, name, subtitle, description, type, badge, requires_confirmation, categories, display_order, status)
+SELECT 'info-trafic-reseau', 'Info trafic de mon réseau', 'Grèves et interruptions',
+  'Grève ou service interrompu sur votre réseau de bus et de tram : prévenu, sans le bruit des déviations.',
+  'internal', 'official', false, ARRAY['transports', 'transports-en-commun', 'greves'], 35, 'review'
+WHERE NOT EXISTS (SELECT 1 FROM sources WHERE id = 'info-trafic-reseau');
+UPDATE sources SET params_schema = '[{"key":"reseau","label":"Réseau de transport","type":"enum","values":[{"value":"aix-les-bains","label":"Aix-les-Bains (Ondéa)"},{"value":"aix-marseille","label":"Aix-Marseille-Provence (RTM et métropole)"},{"value":"angers","label":"Angers (Irigo)"},{"value":"annemasse","label":"Annemasse (TAC)"},{"value":"bordeaux","label":"Bordeaux (TBM)"},{"value":"boulogne-sur-mer","label":"Boulogne-sur-Mer (Marinéo)"},{"value":"bourges","label":"Bourges (AggloBus)"},{"value":"brest","label":"Brest (Bibus)"},{"value":"la-roche-sur-yon","label":"La Roche-sur-Yon (Impulsyon)"},{"value":"le-havre","label":"Le Havre (LiA)"},{"value":"lorient","label":"Lorient (Izilo)"},{"value":"mulhouse","label":"Mulhouse (Soléa)"},{"value":"nantes","label":"Nantes (Naolib)"},{"value":"pays-de-la-loire","label":"Pays de la Loire (cars Aléop)"},{"value":"quimper","label":"Quimper (Qub)"},{"value":"rennes","label":"Rennes (STAR)"},{"value":"toulon","label":"Toulon (Mistral)"},{"value":"toulouse","label":"Toulouse (Tisséo)"},{"value":"vienne","label":"Vienne (L''va)"},{"value":"vierzon","label":"Vierzon (Le Vib'')"}],"multiple":true,"required":true,"default":null}]'::jsonb WHERE id = 'info-trafic-reseau';
+INSERT INTO source_states (source_id) SELECT 'info-trafic-reseau'
+WHERE NOT EXISTS (SELECT 1 FROM source_states WHERE source_id = 'info-trafic-reseau');
+UPDATE sources SET description_long = 'Prévenu d''une grève ou d''une interruption de service sur votre réseau. Arrêts reportés, déviations et changements d''horaires sont écartés. Relevé toutes les 30 minutes : une coupure plus courte peut passer inaperçue. Données ouvertes des réseaux.'
+ WHERE id = 'info-trafic-reseau' AND description_long IS NULL;

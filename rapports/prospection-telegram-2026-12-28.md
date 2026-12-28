@@ -1,6 +1,17 @@
 # Prospection : robots et canaux Telegram comme sources d'alertes (28/12/2026)
 
-Phase 1 uniquement (prospection). Aucun code écrit, aucune carte créée.
+Prospection, puis vérification en réel des flux le soir même.
+
+## Suite donnée (28/12, après appel réel des flux)
+
+| Piste | Résultat |
+|---|---|
+| A. SNCF | **Faite.** Flux lu sans clé : 354 messages, 5 liés à une grève. Seuil : 5 régions en même temps. Sur 37 jours d'archive, la règle aurait envoyé une seule alerte, le 11/12, la veille d'une grève touchant 5 régions |
+| B. Info trafic de mon réseau | **Faite**, 20 réseaux qui publient vraiment. Écartés car vides ce soir-là : Montpellier, Rouen, Tours, Metz, Le Mans, Amiens, Évreux, Cannes, Valence, Vannes, Carcassonne |
+| C. Jeux offerts | **Abandonnée.** 35 offres : 9 Epic (déjà couvert), 1 Steam, 0 GOG, 16 Itch.io et 9 diverses |
+| D. TGV Max, E. Grèves | En attente du choix de Hugo |
+
+Les sections suivantes sont le rapport d'origine, écrit avant ces vérifications.
 
 ## Conclusion
 
@@ -84,6 +95,6 @@ Un robot LaBonneAlerte pourrait envoyer les alertes à ceux qui préfèrent Tele
 
 ## 6. Limites de cette exploration
 
-- `t.me` et les flux open data n'étaient pas joignables depuis l'environnement de travail. Les canaux ont été lus via un lecteur web, parfois sur une copie de quelques semaines. **Aucun flux des pistes A et B n'a été appelé en direct.**
+- `t.me` et les flux open data n'étaient pas joignables depuis l'environnement de travail. Les canaux ont été lus via un lecteur web, parfois sur une copie de quelques semaines. Les flux A, B et C ont été appelés en direct ensuite (voir « Suite donnée »).
 - Telegram n'a pas d'annuaire officiel : la recherche passe par les moteurs web, des canaux français ont pu échapper.
 - Lors des recherches, plusieurs canaux francophones de fraude (cartes bancaires, CPF, Ameli) sont remontés : ne jamais relayer automatiquement un lien issu de Telegram.
