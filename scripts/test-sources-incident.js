@@ -1,7 +1,7 @@
 // Test hors ligne : une source en ERREUR doit passer en « incident de surveillance » (événement
 // 'failed', état précédent conservé, AUCUNE notification) et non renvoyer « inactive ».
 // Couvre eruption-volcanique (HTTP 403 du WAF GVP) et pannes-hydro-quebec (format de
-// bisversion.json), plus les références sncf-perturbations (clé absente) et lancement-spatial
+// bisversion.json), plus les références sncf-perturbations (flux en panne ou vide) et lancement-spatial
 // (timeout). Vrais connecteurs et vrai poller ; node-fetch, base, e-mails et push SIMULÉS.
 // Aucun appel réseau, aucune base. Usage : node scripts/test-sources-incident.js
 'use strict';
@@ -135,8 +135,10 @@ const incident = (r, label, re) => {
   incident(await runPoller(hq), 'hydro timeout', /Timeout Hydro-Québec/);
 
   // ── Références : même règle ──
-  delete process.env.SNCF_API_KEY;
-  incident(await runPoller(src('sncf-perturbations')), 'sncf-perturbations clé absente', /SNCF_API_KEY absente/);
+  globalThis.__fetch = async () => resp(503, 'Unavailable');
+  incident(await runPoller(src('sncf-perturbations')), 'sncf-perturbations 503', /503/);
+  globalThis.__fetch = async () => resp(200, '<Siri><SituationExchangeDelivery version="2.0"></SituationExchangeDelivery></Siri>');
+  incident(await runPoller(src('sncf-perturbations')), 'sncf-perturbations flux vide', /vide/);
   globalThis.__fetch = async () => { throw timeout(); };
   incident(await runPoller(src('lancement-spatial')), 'lancement-spatial timeout', /Timeout API Launch Library/);
 

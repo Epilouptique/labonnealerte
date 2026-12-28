@@ -1,5 +1,6 @@
 // scripts/disable-sncf-perturbations.js — désactivation PROPRE de la source sncf-perturbations.
-// Motif : clé SNCF_API_KEY absente de l'environnement → surveillance en incident permanent, et
+// OBSOLÈTE depuis le 28/12/2026 : la source lit un flux ouvert, sans clé.
+// Motif d'origine : clé SNCF_API_KEY absente de l'environnement → surveillance en incident permanent, et
 // 0 abonnement actif (vérifié en lecture seule le 2026-10-09 : SUBS=0, DISTINCT=0, FAV=0).
 //
 //   node scripts/disable-sncf-perturbations.js           → DRY-RUN (défaut, AUCUNE écriture)
