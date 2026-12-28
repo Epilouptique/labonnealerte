@@ -37,12 +37,23 @@
   var SHARE_URL = 'https://labonnealerte.fr/source/' + (ID || '') + '/statut';
 
   // Sources paramétrées : valeur courante de la combinaison (query string prioritaire).
-  var paramSchema = null, currentDept = null;
+  // schema = tous les réglages ; paramSchema = le premier ; currentQs = combinaison affichée,
+  // sous forme de query string (« depart=gap&arrivee=paris&date=2027-01-08 »).
+  var schema = [], paramSchema = null, currentQs = null;
   function queryParam(key) {
     var mm = window.location.search.match(new RegExp('[?&]' + key + '=([^&]+)'));
     return mm ? decodeURIComponent(mm[1]) : null;
   }
-  function paramKey() { return (paramSchema && paramSchema.key) || 'departement'; }
+  // Ordre du schéma, donc comparable d'une combinaison à l'autre.
+  function qsOf(params) {
+    return schema.filter(function (d) { return params && params[d.key] != null && params[d.key] !== ''; })
+      .map(function (d) { return encodeURIComponent(d.key) + '=' + encodeURIComponent(params[d.key]); }).join('&');
+  }
+  // Une liste suffit à choisir la combinaison si les autres réglages sont facultatifs.
+  function selectable() {
+    return !!paramSchema && paramSchema.type === 'enum' &&
+      schema.slice(1).every(function (d) { return d.required === false; });
+  }
 
   var loading = document.getElementById('src-loading');
   var view = document.getElementById('src-view');
@@ -166,15 +177,15 @@
   }
   // Sélectionne une combinaison : met à jour l'URL (SEO/partage), recharge l'historique.
   function selectDept(dep) {
-    currentDept = String(dep);
-    try { history.replaceState(null, '', '?' + paramKey() + '=' + encodeURIComponent(currentDept)); } catch (e) {}
-    setActiveTab(currentDept);
+    currentQs = String(dep);
+    try { history.replaceState(null, '', '?' + currentQs); } catch (e) {}
+    setActiveTab(currentQs);
     loadHistory();
   }
 
   // Historique (broadcast, ou par combinaison si source paramétrée).
   async function loadHistory() {
-    var qs = (paramSchema && currentDept) ? ('?' + paramKey() + '=' + encodeURIComponent(currentDept)) : '';
+    var qs = (paramSchema && currentQs) ? ('?' + currentQs) : '';
     // On peint TOUJOURS les deux blocs, meme en echec : sans ca, un /history KO laissait
     // deux titres suivis de vide (frise blanche + timeline muette) au lieu d'une frise
     // grise et d'un « aucun evenement ».
@@ -198,12 +209,14 @@
     }
     if (paramSchema) {
       var k = paramSchema.key;
-      var isEnum = paramSchema.type === 'enum';
+      var isEnum = selectable();
+      var one = function (v) { var p = {}; p[k] = v; return qsOf(p); };
+      var current = new URLSearchParams(currentQs || '').get(k);
       // Sélecteur complet : uniquement pour un enum (on ne peut pas énumérer un string).
       var fullSelect = '';
       if (isEnum) {
         var opts = (paramSchema.values || []).map(function (v) {
-          return '<option value="' + esc(v.value) + '"' + (String(v.value) === String(currentDept) ? ' selected' : '') + '>' + esc(v.label) + '</option>';
+          return '<option value="' + esc(one(v.value)) + '"' + (String(v.value) === current ? ' selected' : '') + '>' + esc(v.label) + '</option>';
         }).join('');
         fullSelect = '<div class="dept-other-form"' + (myInstances.length ? ' hidden' : '') + '>' +
           '<label class="param-statut-label">' + esc(paramSchema.label) + ' : ' +
@@ -215,9 +228,9 @@
         var labelByVal = {};
         (paramSchema.values || []).forEach(function (v) { labelByVal[String(v.value)] = v.label; });
         var tabs = myInstances.map(function (inst) {
-          var val = String(inst.params[k]);
-          return '<button type="button" class="dept-tab' + (val === String(currentDept) ? ' on' : '') + '" data-dept="' + esc(val) + '">' +
-            esc(inst.label || labelByVal[val] || val) + '</button>';
+          var val = qsOf(inst.params);
+          return '<button type="button" class="dept-tab' + (val === currentQs ? ' on' : '') + '" data-dept="' + esc(val) + '">' +
+            esc(inst.label || labelByVal[String(inst.params[k])] || inst.params[k]) + '</button>';
         }).join('');
         // « autre… » seulement pour un enum (sélection dans une liste fermée).
         var otherChip = isEnum ? '<button type="button" class="dept-tab dept-other">autre ' + esc(paramSchema.label.toLowerCase()) + '…</button>' : '';
@@ -226,8 +239,10 @@
         el.innerHTML = fullSelect +
           '<p class="param-statut-hint">Pour être alerté, choisissez votre ' + esc(paramSchema.label.toLowerCase()) + ' sur la <a href="/#alertes">page d\'accueil</a>.</p>';
       } else {
-        // String, visiteur non abonné : vue broadcast + renvoi kiosque.
-        el.innerHTML = '<p class="param-statut-hint">Suivez votre propre ' + esc(paramSchema.label.toLowerCase()) + ' depuis le <a href="/#alertes">kiosque</a>.</p>';
+        // String ou plusieurs réglages requis, visiteur non abonné : vue broadcast + renvoi kiosque.
+        el.innerHTML = '<p class="param-statut-hint">' + (schema.length > 1
+          ? 'Pour être alerté, faites vos réglages'
+          : 'Suivez votre propre ' + esc(paramSchema.label.toLowerCase())) + ' depuis le <a href="/#alertes">kiosque</a>.</p>';
       }
       return;
     }
@@ -325,7 +340,8 @@
       if (!source) return showError('Cette source n\'existe pas ou n\'est plus disponible.');
 
       // Source paramétrée ? (schéma exposé par /api/sources)
-      paramSchema = (Array.isArray(source.params_schema) && source.params_schema.length) ? source.params_schema[0] : null;
+      schema = Array.isArray(source.params_schema) ? source.params_schema : [];
+      paramSchema = schema[0] || null;
       var visitorDept = null;
 
       // Session : mode connecté ?
@@ -345,15 +361,15 @@
       // personnalisation > 05). Pour un type non-enum (string), pas de défaut deviné.
       if (paramSchema) {
         var k = paramSchema.key;
-        var firstInstance = myInstances[0] && myInstances[0].params ? myInstances[0].params[k] : null;
-        if (paramSchema.type === 'enum') {
+        var wanted = {};
+        if (queryParam(k)) schema.forEach(function (d) { wanted[d.key] = queryParam(d.key); });
+        else if (myInstances[0] && myInstances[0].params) wanted = Object.assign({}, myInstances[0].params);
+        if (selectable()) {
           var allowed = (paramSchema.values || []).map(function (v) { return String(v.value); });
-          var wanted = queryParam(k) || firstInstance || visitorDept || '05';
-          currentDept = allowed.indexOf(String(wanted)) >= 0 ? String(wanted) : (allowed[0] || null);
-        } else {
-          var w = queryParam(k) || firstInstance || null;
-          currentDept = w != null ? String(w) : null;
+          if (wanted[k] == null) wanted[k] = visitorDept || '05';
+          if (allowed.indexOf(String(wanted[k])) < 0) { wanted = {}; wanted[k] = allowed[0]; }
         }
+        currentQs = qsOf(wanted) || null;
       }
 
       document.getElementById('src-name').textContent = source.name;

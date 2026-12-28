@@ -654,8 +654,9 @@
         celebrate(card);
         note(card, res.status === 409 ? 'Déjà inscrit ✓' : 'Vérifie tes emails ✉️', res.status === 409 ? 'dup' : 'ok');
       } else {
+        var ko = res.status === 400 ? await res.json().catch(function () { return {}; }) : {};
         cancelPending(card);
-        note(card, 'Réessaie plus tard', 'err');
+        note(card, ko.refus ? ko.error : 'Réessaie plus tard', 'err');
       }
     } catch (e) {
       cancelPending(card);
@@ -914,6 +915,8 @@
     var add = card.querySelector('.param-add'); if (add) add.hidden = show;
     // À l'ouverture, le switch « S'abonner » repart TOUJOURS de OFF (rien de pré-activé).
     if (show) { var cb = card.querySelector('.param-follow-cb'); if (cb) cb.checked = false; }
+    // Formulaire à validation explicite : son switch suit le picker, même pour un ajout.
+    var er = card.querySelector('.param-follow-explicit'); if (er) er.hidden = !show;
   }
   // H) Maintient l'indicateur « Abonné / Non abonné » d'une carte paramétrée.
   function setParamStatus(card, on) {
@@ -972,7 +975,7 @@
         norm: norm,
         // Filtre sur le NOM comme sur le CODE : « 05 » et « hautes » trouvent tous deux.
         match: function (it, q) { return !q || norm(it.label).indexOf(q) >= 0; },
-        emptyMsg: 'Aucun département ne correspond.',
+        emptyMsg: 'Aucun résultat ne correspond.',
         onCommit: function (it) {
           hidden.value = it.value;
           input.value = it.label;
@@ -1017,11 +1020,14 @@
       if (optional && !String(val || '').trim()) continue;
       if (ctrl.tagName === 'INPUT') {
         val = String(val || '').trim();
-        var ok = !!val;
+        var ok = !!val && !(ctrl.type === 'date' && ctrl.min && val < ctrl.min);
         var pat = ctrl.getAttribute('pattern');
         if (ok && pat) { try { ok = new RegExp(pat, 'i').test(val); } catch (e) { ok = true; } }
-        if (!ok) { ctrl.focus(); ctrl.style.borderColor = 'var(--amber)'; return null; }
-        ctrl.style.borderColor = '';
+        // Combobox : la valeur est cachée, c'est le champ visible qu'il faut signaler.
+        var combo = ctrl.closest('.dept-combo');
+        var shown = combo ? combo.querySelector('.dept-search') : ctrl;
+        if (!ok) { shown.focus(); shown.style.borderColor = 'var(--amber)'; return null; }
+        shown.style.borderColor = '';
       } else if (!val) { // SELECT REQUIS sans choix (placeholder « Choisir… »)
         return null;
       }
@@ -1043,7 +1049,13 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: LBASession.get(), source_id: card.getAttribute('data-source-id'), params: params, subscribed: true })
       });
-      if (!res.ok) throw new Error('http');
+      if (!res.ok) {
+        var ko = res.status === 400 ? await res.json().catch(function () { return {}; }) : {};
+        var cbKo = card.querySelector('.param-follow-cb'); if (cbKo) cbKo.checked = false;
+        note(card, ko.refus ? ko.error : 'Réessaie plus tard', 'err');
+        return;
+      }
+      note(card, ''); // efface un refus précédent
       LBASession.refreshAlerts(); // paramètre ajouté : invalide la fenêtre de déduplication
       var data = await res.json();
       addChip(card, data.params || params, data.label || label);
@@ -1061,6 +1073,8 @@
       // C5) Réinitialise TOUS les contrôles du picker pour un éventuel ajout suivant.
       var ctrls0 = card.querySelectorAll('.param-form .param-select, .param-form .param-input');
       for (var ci = 0; ci < ctrls0.length; ci++) ctrls0[ci].value = '';
+      var deptS = card.querySelectorAll('.param-form .dept-search');
+      for (var di = 0; di < deptS.length; di++) deptS[di].value = '';
       // Combobox dynamic-enum : vider aussi le champ de recherche VISIBLE, fermer la liste
       // et remettre l'état de recherche (l'input caché .dyn-value a déjà été vidé ci-dessus).
       var dynW = card.querySelectorAll('.param-form .dyn-enum');
@@ -1491,12 +1505,17 @@
     } else if (e.target.closest('.param-remove')) {
       e.preventDefault();
       removeParam(card, e.target.closest('.param-chip'));
+    } else if (e.target.closest('.param-cancel')) {
+      e.preventDefault();
+      togglePicker(card, false);
+      note(card, '');
+      var addC = card.querySelector('.param-add'); if (addC) addC.focus();
     } else if (e.target.closest('.param-add')) {
       e.preventDefault();
       // Ouvre le picker (et masque « + ajouter » — point 7).
       togglePicker(card, true);
       // Combobox dynamic-enum : focus sur le champ VISIBLE (.dyn-search), pas l'input caché.
-      var ctrl = card.querySelector('.dyn-search, .param-select, .param-input');
+      var ctrl = card.querySelector('.dyn-search, .dept-search, .param-select, .param-input');
       if (ctrl) ctrl.focus();
     } else if (e.target.closest('.community-submit')) {
       e.preventDefault();
@@ -1517,6 +1536,8 @@
     var emptySel = ctrl && ctrl.tagName === 'SELECT' && !ctrl.value;
     if (emptySel || !readParam(card)) { // readParam valide aussi le pattern des champs libres
       cb.checked = false;
+      // Plusieurs champs : readParam vient de signaler celui qui manque.
+      if (cb.closest('.param-follow-explicit')) return;
       if (ctrl) { ctrl.focus(); if (ctrl.tagName !== 'SELECT') ctrl.style.borderColor = 'var(--amber)'; }
       return;
     }
@@ -1536,7 +1557,8 @@
   // interaction. (Confirmé : aucun dispatch synthétique de change/input ne vise .param-select
   // /.param-input ; le prefill dyn-enum dispatche un `input` sur .dyn-search, pas sur le champ
   // abonnant.) Fonction conservée comme point d'extension unique si un blocage redevenait utile.
-  function autoBlocked(card) { return false; }
+  // Bloqué pour un formulaire à validation explicite (cf. followSwitch, cards.js).
+  function autoBlocked(card) { return !!card.querySelector('.param-form[data-explicit]'); }
   document.addEventListener('change', function (e) {
     var sel = e.target.closest('.param-select');
     if (!sel || !sel.value) return; // ignore le placeholder « Choisir… »

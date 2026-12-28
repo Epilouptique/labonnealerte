@@ -463,7 +463,7 @@
                 if (window.LBATaskForm && LBATaskForm.open) LBATaskForm.open(c);
                 return;
               }
-              var ctrl = c.querySelector('.dyn-search, .param-select, .param-input');
+              var ctrl = c.querySelector('.dyn-search, .dept-search, .param-select, .param-input');
               if (ctrl) ctrl.focus();
             }, 80);
           }

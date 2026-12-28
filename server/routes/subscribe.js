@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { pool } = require('../db');
 const { sendConfirmation } = require('../mailer');
 const { validateParams } = require('../params');
+const { refusParams } = require('../params-refus');
 const { trackDomain } = require('../doomname');
 const { award } = require('../points');
 const { addFavorite } = require('../favorites'); // helper « abonnement = favori » (best-effort)
@@ -112,6 +113,8 @@ apiRouter.post('/subscribe', subscribeLimiter, async (req, res) => {
       const check = validateParams(schema, params);
       if (!check.ok) return res.status(400).json({ error: check.error });
       canonicalParams = check.params;
+      const refus = await refusParams(sourceId, canonicalParams);
+      if (refus) return res.status(400).json({ error: refus, refus: true });
     }
 
     // Trouve ou crée le subscriber (unique par email).

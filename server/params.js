@@ -8,6 +8,14 @@
 
 const { isInsee, nameForInsee, isEncodedCoords, decodeCoords } = require('./sources/lib/commune-insee');
 
+// format 'date' (sur un type string) : 'AAAA-MM-JJ' → « 8 janvier 2027 », ou null si le jour
+// n'existe pas (30 février).
+function dateLisible(s) {
+  const d = new Date(`${s}T12:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return null;
+  return d.toLocaleDateString('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 // Valide un objet params brut contre le schéma. Retourne { ok, params } canonique
 // (clés ⊂ schéma, valeurs contrôlées) ou { ok:false, error }.
 function validateParams(schema, raw) {
@@ -62,6 +70,7 @@ function validateParams(schema, raw) {
         if (re && !re.test(s)) return { ok: false, error: `format invalide pour ${desc.key}` };
       }
       if (!s) return { ok: false, error: `valeur vide pour ${desc.key}` };
+      if (desc.format === 'date' && !dateLisible(s)) return { ok: false, error: `date invalide pour ${desc.key}` };
       out[desc.key] = s;
     }
   }
@@ -141,6 +150,8 @@ function resolveLabel(schema, params) {
     } else if (desc.type === 'dynamic-enum') {
       // Libellé lisible dérivé de l'URL canonique (jamais l'URL brute dans les chips/statut/emails).
       label = labelFromDynamicValue(v);
+    } else if (desc.format === 'date') {
+      label = dateLisible(String(v)) || String(v);
     }
     parts.push(label);
   }

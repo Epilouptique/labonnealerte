@@ -13,6 +13,7 @@ const { authenticate, deleteSession } = require('../sessions');
 const { isValidCountry, isValidDepartement, isValidRegion, regionFromDept } = require('../geo');
 const { VALID_SLUGS } = require('../categories');
 const { validateParams, resolveLabel } = require('../params');
+const { refusParams } = require('../params-refus');
 const { resolveCommuneInsee, isInsee, resolveCommuneCoords, encodeCoords, isEncodedCoords } = require('../sources/lib/commune-insee');
 const { trackDomain } = require('../doomname');
 const { readChannels, saveChannels } = require('../channels');
@@ -789,6 +790,8 @@ apiRouter.post('/my-alerts/toggle-param', async (req, res) => {
     const canonical = check.params;
 
     if (subscribed) {
+      const refus = await refusParams(source_id, canonical);
+      if (refus) return res.status(400).json({ error: refus, refus: true });
       const ins = await pool.query(
         `INSERT INTO subscriptions (subscriber_id, source_id, params)
          VALUES ($1, $2, $3::jsonb)

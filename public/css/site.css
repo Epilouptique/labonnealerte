@@ -4950,6 +4950,8 @@ html[data-theme="dark"] .skin-dresseur .card-deck-face::after, html[data-theme="
    source n'a besoin de ce switch pour souscrire : il ferait doublon avec le switch de la
    ligne fermée (seul contrôle visible en liste, reflète l'état via sync()). */
 .lrow-exp .card.in-list-exp .param-follow-row { display: none; }
+/* Exception : formulaire à plusieurs réglages, où ce switch est le seul déclencheur. */
+.lrow-exp .card.in-list-exp .param-follow-explicit:not([hidden]) { display: flex; }
 
 /* (h) Apparition d'une ligne (filtrage catégorie, adoption, dismiss reco) : même
    durée/easing que l'entrée des cartes (.25s ease). Le réordonnancement complet type
@@ -5573,6 +5575,17 @@ select:focus-visible,
 /* J) Combobox DEPARTEMENT du kiosque : meme coquille que le combobox du forum
    (.tag-listbox), sur un champ au gabarit des autres controles de parametre. */
 .dept-combo { position: relative; }
+.param-form[data-explicit] { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; max-width: 320px; }
+.param-form[data-explicit][hidden] { display: none; }
+/* Carte au ratio fixe : pendant un ajout, le formulaire prend la place des réglages déjà
+   suivis et de l'interrupteur de pause, qui reviennent à la fermeture. */
+.param-row:has(.param-form[data-explicit]:not([hidden])) .param-chips,
+.param-row:has(.param-form[data-explicit]:not([hidden])) ~ .param-mute-row { display: none; }
+/* « Annuler » n'a de sens que s'il y a déjà un réglage suivi auquel revenir. */
+.param-cancel { display: none; align-self: flex-end; background: none; border: 0; padding: 4px 2px; font: inherit; font-size: 13px; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.param-row:has(.param-chip) .param-cancel { display: block; }
+.param-form[data-explicit] .param-input { flex: none; width: 100%; }
+.param-form[data-explicit] .param-field-label { margin: 0; }
 .dept-combo .dept-search {
   width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
   border-radius: 9px; padding: 10px 12px; font: inherit; font-size: 13.5px;

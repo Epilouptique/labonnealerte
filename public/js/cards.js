@@ -253,6 +253,11 @@
   // générique construit depuis le schéma enum. Aucun code spécifique vigilance.
   // Contrôle de saisie générique selon le type du paramètre : enum → select,
   // string/number → input (avec placeholder/pattern éventuels).
+  // Jour local « AAAA-MM-JJ » (toISOString donnerait la veille entre minuit et 1 h ou 2 h).
+  function localDay() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
   function paramControl(schema, def) {
     if (schema.type === 'dynamic-enum') {
       // COMBOBOX autocomplete générique (un seul champ visuel). Aucun code spécifique à une
@@ -286,10 +291,12 @@
     //    (même composant que le forum) : saisie pour filtrer, libellé « 05 — Hautes-Alpes »,
     //    fermeture à Échap et au clic extérieur. La valeur soumise reste le CODE, dans un
     //    input caché .param-input → le contrat de readParam() est inchangé.
-    //    Limité au champ 'departement' : les autres enum (courts) gardent le select natif.
-    if (schema.type === 'enum' && schema.key === 'departement' && (schema.values || []).length > 20) {
+    //    Réservé au champ 'departement' et aux listes marquées `searchable` (gares…), sans code
+    //    affiché : les autres enum (courts) gardent le select natif.
+    var isDept = schema.key === 'departement';
+    if (schema.type === 'enum' && (isDept || schema.searchable) && (schema.values || []).length > 20) {
       var items = (schema.values || []).map(function (v) {
-        return { value: String(v.value), label: String(v.value) + ' — ' + v.label, plain: String(v.label) };
+        return { value: String(v.value), label: (isDept ? String(v.value) + ' — ' : '') + v.label, plain: String(v.label) };
       });
       var selDef = def != null ? items.filter(function (it) { return it.value === String(def); })[0] : null;
       var cbId = 'dept-' + esc(schema.key) + '-' + (dynSeq++);
@@ -297,7 +304,7 @@
       return '<div class="dept-combo" data-dept-combo>' +
         '<input type="text" class="param-input-search dept-search" role="combobox" aria-expanded="false"' +
           ' aria-controls="' + cbId + '" aria-autocomplete="list" aria-haspopup="listbox"' +
-          ' aria-label="' + esc(schema.label) + '" placeholder="Département : tapez un nom ou un code"' +
+          ' aria-label="' + esc(schema.label) + '" placeholder="' + (isDept ? 'Département : tapez un nom ou un code' : esc(schema.label)) + '"' +
           ' autocomplete="off" autocapitalize="off" spellcheck="false"' +
           (selDef ? ' value="' + esc(selDef.label) + '"' : '') + '>' +
         '<input type="hidden" class="param-input dept-value" data-key="' + esc(schema.key) + '"' + optAttrD +
@@ -330,7 +337,7 @@
       var optAttr = schema.required === false ? ' data-optional="1"' : '';
       return '<select class="param-select" data-key="' + esc(schema.key) + '"' + optAttr + ' aria-label="' + esc(schema.label) + '">' + opts + '</select>';
     }
-    var type = schema.type === 'number' ? 'number' : 'text';
+    var type = schema.type === 'number' ? 'number' : (schema.format === 'date' ? 'date' : 'text');
     var ph = schema.placeholder ? ' placeholder="' + esc(schema.placeholder) + '"' : '';
     var pat = schema.pattern ? ' pattern="' + esc(schema.pattern) + '"' : '';
     var val = def != null ? ' value="' + esc(def) + '"' : '';
@@ -339,7 +346,7 @@
       ? '<span class="param-field-label">' + esc(schema.label) + '</span>' : '';
     return visLabel +
       '<input class="param-input" type="' + type + '" data-key="' + esc(schema.key) + '"' +
-      ph + pat + val + optIn + ' aria-label="' + esc(schema.label) + '">';
+      ph + pat + val + optIn + (type === 'date' ? ' min="' + localDay() + '"' : '') + ' aria-label="' + esc(schema.label) + '">';
   }
 
   // Switch « S'abonner » (OFF), présent dès le 1er rendu sur TOUTE carte paramétrée.
@@ -353,10 +360,12 @@
   //    « + ajouter » (il ferait doublon avec l'interrupteur pause/reprise du bas). Dans ce
   //    cas, l'ajout d'une instance supplémentaire passe par l'activation automatique au
   //    change/saisie (site.js), sûre car on choisit forcément une NOUVELLE valeur.
-  function followSwitch(isGeo, hidden) {
-    var cls = isGeo ? 'param-follow-cb param-follow-geo' : 'param-follow-cb param-follow-auto';
-    var dis = isGeo ? '' : ' disabled';
-    return '<label class="switch-row param-follow-row"' + (hidden ? ' hidden' : '') + '>' +
+  //  · EXPLICITE (explicit) : plusieurs réglages à remplir dans un ordre libre → cliquable, et
+  //    seul déclencheur. Il suit alors le picker (togglePicker, site.js), ajout compris.
+  function followSwitch(isGeo, hidden, explicit) {
+    var cls = isGeo || explicit ? 'param-follow-cb param-follow-geo' : 'param-follow-cb param-follow-auto';
+    var dis = isGeo || explicit ? '' : ' disabled';
+    return '<label class="switch-row param-follow-row' + (explicit ? ' param-follow-explicit' : '') + '"' + (hidden ? ' hidden' : '') + '>' +
         '<span class="switch"><input type="checkbox" class="' + cls + '"' + dis + ' aria-label="S\'abonner">' +
           '<span class="track"></span><span class="thumb"></span></span>' +
         '<span class="switch-label">S\'abonner</span>' +
@@ -486,6 +495,7 @@
     // Carte « géo » si AU MOINS un champ est géographique (switch cliquable + pré-remplissage
     // profil). Pour un schéma à 1 champ, identique à l'ancien isGeoSchema(schema[0]).
     var isGeo = fields.some(isGeoSchema);
+    var explicit = fields.length > 1 && fields.some(function (f) { return f.searchable; });
     // Valeur pré-remplie PAR CHAMP : pré-remplissage géo depuis le profil (window.LBADefaults) ;
     // valeur par défaut éventuelle pour les champs libres (string/number non-enum).
     function defFor(field) {
@@ -545,8 +555,9 @@
     // Un contrôle par champ (select pour enum, input pour string/number), empilés dans le picker.
     var controls = fields.map(function (f) { return paramControl(f, defFor(f)); }).join('');
     var picker =
-      '<div class="param-form"' + (instances.length ? ' hidden' : '') + '>' +
+      '<div class="param-form"' + (explicit ? ' data-explicit="1"' : '') + (instances.length ? ' hidden' : '') + '>' +
         controls +
+        (explicit ? '<button type="button" class="param-cancel">Annuler</button>' : '') +
       '</div>';
     // Parcours anonyme : email (réutilise .sub-form), les params sont joints au submit.
     var anon = (mode !== 'connected')
@@ -581,7 +592,7 @@
     // des cartes simples), plus dans le picker. Masqué d'emblée si déjà abonné (évite le
     // doublon avec l'interrupteur pause/reprise du bas quand on rouvre le picker via
     // « + ajouter »).
-    var follow = followSwitch(isGeo, on);
+    var follow = followSwitch(isGeo, on, explicit);
     return row + anon + follow + status;
   }
 
