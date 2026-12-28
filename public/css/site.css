@@ -1309,6 +1309,10 @@ body {
 .tl-src { color: var(--ink); font-weight: 700; }
 .tl-quote { color: var(--muted); font-style: italic; font-size: 13px; margin-top: 4px; }
 .tl-empty { color: var(--muted); }
+/* « Partager cette alerte » (frise, Le Point) : zone d'appui de 36 px. */
+.share-text { padding: 10px; }
+.tl-item > .share-text { position: absolute; top: -8px; right: 0; }
+.tl-item.act .tl-body { padding-right: 40px; }
 
 /* Point 2) Page de statut (/source/:id) responsive : rien ne doit déborder à droite
    sur mobile. Le manifeste JSON (<pre> injecté par source.js) ne wrappe pas → on le
@@ -1325,6 +1329,11 @@ body {
   .src-back { top: 14px; right: 12px; }
   .src-action { max-width: none; }
   .uptime-legend { gap: 8px 14px; }
+  /* Les 90 barres (448 px) élargissaient la page : le bord droit, dont le partage des
+     événements, sortait de l'écran. Elles se resserrent pour tenir dans la largeur. */
+  #src-view { min-width: 0; max-width: 100%; }
+  .src-main .uptime { gap: 1px; }
+  .src-main .uptime-bar { flex: 1 1 0; min-width: 1px; }
 }
 
 /* ---------- Chantier home #2 ---------- */
@@ -1659,6 +1668,14 @@ html[data-theme="dark"] body::before { filter: brightness(.34) saturate(.9); }
    · carte LARGE : une seule rangée de 9 (la largeur le permet largement) ;
    · carte ULTRA (320 px) : 5 colonnes sur 2 rangées, qui tiennent dans les 150 px. */
 .card-share-face { gap: 6px; overflow: hidden; }
+/* Alerte en cours : que partager ? « L'alerte » (son texte) ou « La fiche » (le lien). */
+.share-what { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--bg); vertical-align: middle; }
+.share-face-title .share-what { margin-left: 8px; }
+.share-what button {
+  border: none; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 11.5px;
+  font-weight: 600; line-height: 1.2; padding: 5px 10px; border-radius: 999px;
+}
+.share-what button[aria-pressed="true"] { background: var(--surface); color: var(--amber); box-shadow: 0 1px 3px rgba(30, 20, 50, .16); }
 .card-share-face .share-face-title { font-size: 12.5px; }
 .card-share-face .share-grid {
   grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px;
@@ -3445,6 +3462,10 @@ html[data-theme="dark"] .tint-11 .ds-ribbon {
   border-radius: 14px; padding: 14px 16px; transition: border-color .15s ease, transform .15s ease;
 }
 .lp-card:hover { border-color: #a567e3; transform: translateY(-1px); }
+/* Partage du contenu : bouton en haut à droite de la carte. */
+.lp-item { position: relative; }
+.lp-item .lp-card { padding-right: 52px; }
+.lp-item .share-text { position: absolute; top: 7px; right: 8px; }
 .lp-card-msg { font-size: 15px; line-height: 1.45; }
 .lp-calm { text-align: center; padding: 34px 16px; font-size: 20px; font-weight: 700; color: var(--ink); }
 .lp-calm-sub { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 400; color: var(--muted); }

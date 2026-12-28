@@ -32,7 +32,8 @@
     return { cls: 'fail', title: 'Incident de surveillance' };
   }
 
-  // options : { sourceName } pour préfixer l'entrée (home multi-sources).
+  // options : { sourceName } pour préfixer l'entrée (home multi-sources) ; { shareName } :
+  // nom de l'alerte pour le partage seul, sans l'afficher (page statut).
   function render(el, events, options) {
     if (!el) return;
     options = options || {};
@@ -40,6 +41,9 @@
       el.innerHTML = '<p class="tl-empty">Aucun événement enregistré pour l\'instant.</p>';
       return;
     }
+    // Dernier événement de chaque source : s'il est « déclenché », l'alerte est encore en
+    // cours et se partage sans date ; les autres sont datées (alertes passées).
+    var seen = {};
     var html = '<ul class="tl">' + events.map(function (ev) {
       var m = meta(ev.event);
       var when = fmt(new Date(ev.created_at));
@@ -47,9 +51,18 @@
       var src = srcName ? '<span class="tl-src">' + esc(srcName) + '</span> — ' : '';
       var quote = (ev.event === 'activated' && ev.message)
         ? '<div class="tl-quote">« ' + esc(ev.message) + ' »</div>' : '';
+      var share = '';
+      if (ev.event !== 'failed') {
+        var key = ev.source_name || '';
+        var past = !!seen[key];
+        seen[key] = true;
+        if (ev.event === 'activated' && window.LBAShare) {
+          share = LBAShare.textBtnHTML(LBAShare.alertText(ev.message, srcName || options.shareName, past ? ev.created_at : null));
+        }
+      }
       return '<li class="tl-item ' + m.cls + '"><span class="tl-dot"></span>' +
         '<div class="tl-body"><div class="tl-head">' + src + m.title +
-        ' <span class="tl-when">' + when + '</span></div>' + quote + '</div></li>';
+        ' <span class="tl-when">' + when + '</span></div>' + quote + '</div>' + share + '</li>';
     }).join('') + '</ul>';
     el.innerHTML = html;
   }

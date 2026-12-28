@@ -782,3 +782,11 @@ Référence complète : **docs/canal-agenda.md** (règles, code, sécurité, mis
 - DÉFAUT iOS : l'app retenait « déjà enregistré » dans le trousseau et ne renvoyait plus rien, même après cette suppression. Corrigé dans le dépôt iOS (`ipad-mac`) : renvoi à chaque lancement. Contournement avant la build : se déconnecter puis se reconnecter.
 - NON PROUVÉ : que ce soit la cause pour l'iPhone de Hugo. Autres explications : iPhone connecté à un autre compte, ou autorisation refusée.
 - ANDROID : sans ntfy, aucun appareil n'est enregistré, c'est normal ; l'app relève les alertes toutes les 15 min environ, seulement si elle est connectée. L'app de debug du Nokia ne l'est pas.
+
+## Fil "partager le contenu d'une alerte" (28/12/2026 ; site codé, NON DÉPLOYÉ)
+
+- DEMANDE : partager le texte d'une alerte (« Soldes d'hiver Steam en cours ») et pas seulement le lien de sa fiche, pour les alertes en cours et passées, sur le site et les deux apps.
+- FORMAT COMMUN AUX TROIS : le message, puis à la ligne `via labonnealerte.fr` (en cours) ou `Alerte du 25 juin 2026, via labonnealerte.fr` (passée, toujours datée). Sans message : « <nom> : alerte en cours ». Règle dans `LBAShare.alertText` (share.js), `ShareAlert.kt` (Android), `shareAlertText` (parity.ts, iOS) : à changer aux trois endroits.
+- SITE : la face « Partager » d'une carte EN COURS propose « L'alerte » (par défaut) ou « La fiche » (l'ancien lien) ; carte au calme inchangée. Bouton en haut à droite des cartes du Point et de chaque déclenchement des frises (compte, page statut). Texte lu au clic : `/api/my-alerts/history` si connecté, sinon `/api/le-point`. Facebook et LinkedIn absents du partage de texte (ils n'acceptent qu'un lien).
+- AU PASSAGE : page statut sur mobile, la frise de 90 jours élargissait la page à 448 px ; corrigé.
+- Service worker en v57. Aucune route ni migration.

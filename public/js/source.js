@@ -184,7 +184,7 @@
       if (hres.ok) hist = await hres.json();
     } catch (e) { /* silencieux : la frise vide et le message suffisent */ }
     renderUptime(hist.days || []);
-    LBATimeline.render(document.getElementById('timeline'), hist.events || []);
+    LBATimeline.render(document.getElementById('timeline'), hist.events || [], { shareName: source && source.name });
   }
 
   /* ---- Abonnement (switch) ---- */

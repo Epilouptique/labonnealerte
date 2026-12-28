@@ -27,6 +27,12 @@
     return d.getDate() + ' ' + MOIS[d.getMonth()];
   }
 
+  // Carte + bouton de partage du contenu, frères et non imbriqués (un bouton dans un lien est invalide).
+  function activeItemHTML(a) {
+    var text = LBAShare.alertText(a.kind === 'param' ? LBAShare.paramMessage(a) : a.message, a.name);
+    return '<div class="lp-item">' + activeCardHTML(a) + LBAShare.textBtnHTML(text) + '</div>';
+  }
+
   function activeCardHTML(a) {
     if (a.kind === 'param') {
       var n = a.count || 0;
@@ -53,7 +59,7 @@
     if (!data.active || data.active.length === 0) {
       activeEl.innerHTML = '<p class="lp-calm">Tout est calme en ce moment 🍃<br><span class="lp-calm-sub">Aucune alerte active — c\'est une bonne nouvelle.</span></p>';
     } else {
-      activeEl.innerHTML = data.active.map(activeCardHTML).join('');
+      activeEl.innerHTML = data.active.map(activeItemHTML).join('');
     }
 
     var upEl = document.getElementById('lp-upcoming');
