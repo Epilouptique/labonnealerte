@@ -130,7 +130,7 @@
     // Carte de devant d'une tuile-deck : on partage LE DECK (URL /collection/:slug + nom du
     // ruban), pas la source d'apercu. Meme retournement, meme liste de partages (LBAShare).
     var deckCard = card.closest('.deck-card');
-    var name, url;
+    var name, url, id = null;
     if (deckCard) {
       var dslug = decodeURIComponent((deckCard.getAttribute('data-href') || '').replace('/collection/', ''));
       var dn = deckCard.querySelector('.ds-ribbon-name');
@@ -138,15 +138,17 @@
       url = 'https://labonnealerte.fr/collection/' + dslug;
       deckCard.classList.add('ds-sharing'); // masque ruban + cartes du fond pendant le partage
     } else {
-      var id = card.getAttribute('data-source-id');
+      id = card.getAttribute('data-source-id');
       var h3 = card.querySelector('h3');
       name = h3 ? h3.textContent : 'La Bonne Alerte';
       url = 'https://labonnealerte.fr/source/' + id + '/statut';
     }
     var faceGrid = card.querySelector('.share-face-grid');
     if (faceGrid && window.LBAShare && !faceGrid.dataset.filled) {
-      faceGrid.innerHTML = LBAShare.optionsHTML(name, url);
-      LBAShare.bindCopy(faceGrid, url);
+      LBAShare.fill(faceGrid, {
+        name: name, url: url, id: id, head: card.querySelector('.share-face-title'),
+        active: !!id && !!card.querySelector('.card-front .state.active')
+      });
       faceGrid.dataset.filled = '1';
     }
     card.classList.add('flipped', 'face-share');

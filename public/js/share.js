@@ -1,5 +1,6 @@
 /* share.js — popover de partage réutilisable (cartes + page statut).
    window.LBAShare.open(anchorEl, name, url). Un seul popover ouvert à la fois.
+   Deux partages : la FICHE (lien) et le CONTENU d'une alerte (son texte, openText / fill).
    Icônes SVG inline monochromes (currentColor), pas de CDN. */
 
 (function () {
@@ -55,7 +56,92 @@
     );
   }
 
-  // Câble le bouton « Copier le lien » dans un conteneur (popover ou face de carte).
+  // ── Partage du CONTENU d'une alerte (« Soldes d'hiver Steam en cours ») ──────
+  // Le texte se suffit à lui-même ; la provenance tient en une ligne discrète.
+  var SITE = 'https://labonnealerte.fr';
+
+  // iso : date de déclenchement d'une alerte PASSÉE (jamais partagée comme si elle était en
+  // cours) ; absente pour une alerte en cours. Règle identique dans les deux apps.
+  function alertText(message, name, iso) {
+    var d = iso ? new Date(iso) : null;
+    var dated = !!d && !isNaN(d.getTime());
+    var body = String(message || '').trim() ||
+      (name || 'La Bonne Alerte') + (dated ? ' : alerte déclenchée' : ' : alerte en cours');
+    var day = dated ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    return body + '\n' + (dated ? 'Alerte du ' + day + ', via labonnealerte.fr' : 'via labonnealerte.fr');
+  }
+
+  // Alerte à paramètre du Point : pas de message unique, on nomme les zones concernées.
+  function paramMessage(a) {
+    var labels = (a.labels || []).filter(function (l, i, all) { return l && all.indexOf(l) === i; });
+    if (!labels.length) return '';
+    return a.name + ' en cours : ' + labels.join(', ') + ((a.labels || []).length < (a.count || 0) ? '…' : '');
+  }
+
+  // Facebook et LinkedIn n'acceptent qu'un lien : absents ici.
+  function textOptionsHTML(text) {
+    var t = enc(text), u = enc(SITE), msg = enc(text.split('\n')[0]);
+    return (
+      optLink('whatsapp', 'WhatsApp', 'https://wa.me/?text=' + t) +
+      optLink('x', 'X', 'https://twitter.com/intent/tweet?text=' + t) +
+      optLink('telegram', 'Telegram', 'https://t.me/share/url?url=' + u + '&text=' + msg) +
+      optLink('bluesky', 'Bluesky', 'https://bsky.app/intent/compose?text=' + t) +
+      optLink('mastodon', 'Mastodon', 'https://mastodonshare.com/?url=' + u + '&text=' + msg) +
+      optLink('email', 'Email', 'mailto:?subject=' + msg + '&body=' + t) +
+      (IS_MOBILE ? optLink('sms', 'SMS', 'sms:?&body=' + t) : '') +
+      '<button type="button" class="share-opt share-copy"><span class="share-ic">' + IC.copy + '</span><span class="share-lbl">Copier le texte</span></button>'
+    );
+  }
+
+  // Texte de l'alerte EN COURS d'une source. Connecté : le dernier message reçu (sa zone à
+  // lui), sinon Le Point (public). Jamais de rejet : repli sur le nom de l'alerte.
+  var pointP = null, mineP = null;
+  function getJSON(p) { return p.then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+  function activeText(id, name) {
+    var S = window.LBASession, token = S && S.get();
+    if (token && !mineP) mineP = getJSON(S.authFetch('/api/my-alerts/history', token, { headers: { Accept: 'application/json' } }));
+    return (token ? mineP : Promise.resolve(null)).then(function (d) {
+      var last = ((d && d.events) || []).filter(function (e) { return e.source_id === id && e.event !== 'failed'; })[0];
+      if (last && last.event === 'activated' && last.message) return alertText(last.message, name);
+      if (!pointP) pointP = getJSON(fetch('/api/le-point', { headers: { Accept: 'application/json' } }));
+      return pointP.then(function (p) {
+        var a = ((p && p.active) || []).filter(function (x) { return x.id === id; })[0];
+        return alertText(a && (a.kind === 'param' ? paramMessage(a) : a.message), name);
+      });
+    });
+  }
+
+  // Remplit une grille de partage (face de carte, volet de la vue liste). Alerte en cours :
+  // choix « L'alerte / La fiche », ouvert sur l'alerte. Sinon : le lien de la fiche, comme avant.
+  // o : { name, url, id, active, head } ; head : élément qui accueille le choix (sinon avant la grille).
+  function fill(grid, o) {
+    function link() { grid.innerHTML = optionsHTML(o.name, o.url); bindCopy(grid, o.url); }
+    if (!o.active) { link(); return; }
+    var sw = document.createElement('span');
+    sw.className = 'share-what';
+    sw.setAttribute('role', 'group');
+    sw.setAttribute('aria-label', 'Que partager ?');
+    sw.innerHTML = '<button type="button" aria-pressed="true">L\'alerte</button>' +
+      '<button type="button" aria-pressed="false">La fiche</button>';
+    if (o.head) o.head.appendChild(sw); else grid.parentNode.insertBefore(sw, grid);
+    var btns = sw.querySelectorAll('button'), wanted = 0;
+    function pick(i) {
+      wanted = i;
+      btns[0].setAttribute('aria-pressed', String(i === 0));
+      btns[1].setAttribute('aria-pressed', String(i === 1));
+      if (i === 1) { link(); return; }
+      activeText(o.id, o.name).then(function (text) {
+        if (wanted !== 0) return; // l'utilisateur a changé d'avis pendant le chargement
+        grid.innerHTML = textOptionsHTML(text);
+        bindCopy(grid, text);
+      });
+    }
+    btns[0].addEventListener('click', function () { pick(0); });
+    btns[1].addEventListener('click', function () { pick(1); });
+    pick(0);
+  }
+
+  // Câble le bouton « Copier » dans un conteneur (popover ou face de carte).
   function bindCopy(root, url) {
     var btn = root.querySelector('.share-copy');
     if (!btn) return;
@@ -67,10 +153,12 @@
     });
   }
 
-  function open(anchor, name, url) {
-    close(); // un seul à la fois
+  function open(anchor, name, url) { openPop(anchor, optionsHTML(name, url), url); }
+  function openText(anchor, text) { openPop(anchor, textOptionsHTML(text), text); }
 
-    var opts = optionsHTML(name, url);
+  // copied : ce que copie le bouton « Copier » (lien ou texte).
+  function openPop(anchor, opts, copied) {
+    close(); // un seul à la fois
 
     pop = document.createElement('div');
     pop.className = 'share-pop';
@@ -101,8 +189,7 @@
       pop.style.left = left + 'px';
     }
 
-    // Copier le lien
-    bindCopy(pop, url);
+    bindCopy(pop, copied);
     // Fermer × + clic sur une option ferme aussi
     pop.querySelector('.share-close').addEventListener('click', close);
     pop.querySelectorAll('.share-opt:not(.share-copy)').forEach(function (a) {
@@ -152,5 +239,18 @@
     var x = card.querySelector('.share-modal-close'); if (x) x.focus();
   }
 
-  window.LBAShare = { open: open, openModal: openModal, close: close, optionsHTML: optionsHTML, bindCopy: bindCopy, isMobile: IS_MOBILE };
+  // Boutons « partager cette alerte » (frise, Le Point) : le texte est porté par le bouton.
+  var SHARE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+  function textBtnHTML(text) {
+    var safe = String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/\n/g, '&#10;');
+    return '<button type="button" class="share-btn share-text" aria-label="Partager cette alerte" title="Partager cette alerte" data-text="' + safe + '">' + SHARE_SVG + '</button>';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.share-text');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    openText(b, b.getAttribute('data-text'));
+  });
+
+  window.LBAShare = { alertText: alertText, paramMessage: paramMessage, textBtnHTML: textBtnHTML, openText: openText, fill: fill, open: open, openModal: openModal, close: close, optionsHTML: optionsHTML, bindCopy: bindCopy, isMobile: IS_MOBILE };
 })();

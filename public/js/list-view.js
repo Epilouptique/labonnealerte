@@ -332,8 +332,8 @@
   function shareInline(row, s, body) {
     var url = 'https://labonnealerte.fr/source/' + s.id + '/statut';
     if (window.LBAShare && LBAShare.optionsHTML) {
-      body.innerHTML = '<div class="lrow-share-grid share-grid">' + LBAShare.optionsHTML(s.name, url) + '</div>';
-      LBAShare.bindCopy(body, url);
+      body.innerHTML = '<div class="lrow-share-grid share-grid"></div>';
+      LBAShare.fill(body.firstChild, { name: s.name, url: url, id: s.id, active: s.state === 'active' });
     } else {
       body.innerHTML = '<span class="lrow-muted">Partage indisponible.</span>';
     }
