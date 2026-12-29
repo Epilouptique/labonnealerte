@@ -9,7 +9,8 @@ Prospection, puis vérification en réel des flux le soir même.
 | A. SNCF | **Faite.** Flux lu sans clé : 354 messages, 5 liés à une grève. Seuil : 5 régions en même temps. Sur 37 jours d'archive, la règle aurait envoyé une seule alerte, le 11/12, la veille d'une grève touchant 5 régions |
 | B. Info trafic de mon réseau | **Faite**, 20 réseaux qui publient vraiment. Écartés car vides ce soir-là : Montpellier, Rouen, Tours, Metz, Le Mans, Amiens, Évreux, Cannes, Valence, Vannes, Carcassonne |
 | C. Jeux offerts | **Abandonnée.** 35 offres : 9 Epic (déjà couvert), 1 Steam, 0 GOG, 16 Itch.io et 9 diverses |
-| D. TGV Max, E. Grèves | En attente du choix de Hugo |
+| D. TGV Max | Étudié, non codé : demande un formulaire départ + arrivée + date (voir la section D) |
+| E. Grèves | Demande d'accord préparée le 28/12, à envoyer par Hugo ; rien n'est codé avant la réponse |
 
 Les sections suivantes sont le rapport d'origine, écrit avant ces vérifications.
 
@@ -57,6 +58,8 @@ Robots.txt de `t.me` : **illisible lors du test**, donc pas de verdict favorable
 - [Jeu SNCF](https://ressources.data.sncf.com/explore/dataset/tgvmax/), mis à jour chaque matin, 30 jours glissants. Le robots.txt SNCF bloque `/api` et les téléchargements pour les robots génériques.
 - Contournement propre : l'[archive quotidienne Train Nomade](https://www.data.gouv.fr/datasets/historique-des-disponibilites-tgv-max-max-jeune-et-max-senior-releve-chaque-jour) (ODbL, 1,7 Mo compressé, 347 666 lignes le 28/12). Dépend d'un tiers.
 - Limites : une seule mise à jour par jour ; [Railax](https://www.data.gouv.fr/reuses/railax-les-trajets-tgvmax-a-0-eur) envoie déjà des e-mails sur ce sujet.
+- **Mesure du 28/12 sur 34 jours d'archives** (nombre de jours où une date complète la veille rouvre) : Paris-Lyon 27, Paris-Marseille 23, Paris-Bordeaux 25, Paris-Nantes 30, Paris-Gap 11. En se limitant aux vendredis et dimanches : 13, 11, 12, 15 et 0. Une carte par trajet sans date serait donc du bruit.
+- Le bon signal est trajet + date. Le site et les applications n'affichent qu'un paramètre par alerte (`params_schema[0]`) : le formulaire à plusieurs champs est un préalable.
 
 ### E. Grèves — accord à demander
 - La catégorie « Grèves » est vide. Le canal [cestlagrevefr](https://t.me/s/cestlagrevefr) est très propre : une grève par message (lieu, dates, lien), Lyon, Marseille, Air France, Opéra de Paris en décembre.
