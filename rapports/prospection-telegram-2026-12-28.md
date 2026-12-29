@@ -10,7 +10,7 @@ Prospection, puis vérification en réel des flux le soir même.
 | B. Info trafic de mon réseau | **Faite**, 20 réseaux qui publient vraiment. Écartés car vides ce soir-là : Montpellier, Rouen, Tours, Metz, Le Mans, Amiens, Évreux, Cannes, Valence, Vannes, Carcassonne |
 | C. Jeux offerts | **Abandonnée.** 35 offres : 9 Epic (déjà couvert), 1 Steam, 0 GOG, 16 Itch.io et 9 diverses |
 | D. TGV Max | Codé le 28/12 (`tgv-max`), à déployer |
-| E. Grèves | Demande d'accord envoyée par Hugo le 28/12 ; rien n'est codé avant la réponse |
+| E. Grèves | Piste close : refus de l'éditeur le 29/12/2026, rien n'a été codé |
 
 Les sections suivantes sont le rapport d'origine, écrit avant ces vérifications.
 
@@ -61,7 +61,7 @@ Robots.txt de `t.me` : **illisible lors du test**, donc pas de verdict favorable
 - **Mesure du 28/12 sur 34 jours d'archives** (nombre de jours où une date complète la veille rouvre) : Paris-Lyon 27, Paris-Marseille 23, Paris-Bordeaux 25, Paris-Nantes 30, Paris-Gap 11. En se limitant aux vendredis et dimanches : 13, 11, 12, 15 et 0. Une carte par trajet sans date serait donc du bruit.
 - Le bon signal est trajet + date. Le kiosque acceptait déjà plusieurs réglages ; il manquait la recherche de gare, le calendrier et la page de statut, ajoutés avec la carte.
 
-### E. Grèves — accord à demander
+### E. Grèves — piste close (refus de l'éditeur le 29/12/2026)
 - La catégorie « Grèves » est vide. Le canal [cestlagrevefr](https://t.me/s/cestlagrevefr) est très propre : une grève par message (lieu, dates, lien), Lyon, Marseille, Air France, Opéra de Paris en décembre.
 - **CGU du site : reproduction interdite** ([article 6](https://www.cestlagreve.fr/cgu/)). Son RSS n'est pas exploitable : articles de blog sans rapport. Pas d'export agenda trouvé.
 - Éditeur : Bertrand Lambert, entreprise individuelle. Un accord simple (lien + citation) ouvrirait la carte. Ses sources sont la presse : garder `requires_confirmation`.

@@ -38,7 +38,7 @@ PROSPECTION TELEGRAM (28/12/2026, rapport : rapports/prospection-telegram-2026-1
 - `sncf-perturbations` REFAITE sans clé (SIRI Lite SNCF, open data). Active si ≥ 5 régions TER signalent une grève en même temps (3 si les grandes lignes aussi), fermée sous 3 ; seuil calibré sur 37 jours d'archive = une seule alerte, le 11/12. Non calibré sur une grève nationale massive.
 - `info-trafic-reseau` CRÉÉE (param : 20 réseaux, GTFS-RT, décodeur maison lib/gtfs-rt-alertes.js sans dépendance), publiée le 28/12. Un réseau n'est interrogé que s'il a un abonné : flux non encore éprouvés depuis Railway. N'alerte que sur grève ou service interrompu. La liste vit dans le module ET dans params_schema d'init.sql : modifier les deux.
 - « Jeux offerts » (GamerPower) ABANDONNÉE : 9 offres sur 35 venaient d'Epic (déjà couvert), 1 de Steam, 0 de GOG, le reste sans intérêt.
-- Grèves : demande envoyée par Hugo à cestlagreve.fr le 28/12, rien n'est codé avant la réponse.
+- Grèves : PISTE CLOSE. L'éditeur de cestlagreve.fr a refusé toute reprise le 29/12/2026 : ne jamais lire ni citer ce site (ni son canal Telegram) comme source.
 - `tgv-max` CODÉE le 28/12 (statut review, NON DÉPLOYÉE) : départ + arrivée + jour, relevé quotidien Train Nomade (ODbL, vers 8 h 30). Active dès qu'une place à 0 € existe, renotifie si un AUTRE train s'ouvre. Gares : lib/gares-tgv-max.js ET params_schema d'init.sql. Test : node scripts/test-tgv-max.js (--live pour le vrai relevé). Applis Android et iOS à porter.
 - Contrôle du 28/12, cycle de 22 h 30 : sncf-perturbations publiée, flux lu depuis Railway sans erreur. Test : node scripts/test-info-trafic.js.
 
