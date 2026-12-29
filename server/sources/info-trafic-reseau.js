@@ -212,5 +212,5 @@ async function checkWithParams(paramsList) {
 
 module.exports = {
   id: 'info-trafic-reseau', paramsSchema, checkWithParams, loadRef, dumpRef,
-  _importance: importance, _retenir: retenir, _avancer: avancer, RESEAUX,
+  _importance: importance, _retenir: retenir, _avancer: avancer, RESEAUX, construire,
 };

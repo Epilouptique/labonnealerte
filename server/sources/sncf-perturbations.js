@@ -107,7 +107,8 @@ function dumpRef() {
   return { ouverte };
 }
 
-async function check() {
+// Flux brut, partagé avec greve-mes-transports.js.
+async function lireFlux() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let xml;
@@ -120,7 +121,11 @@ async function check() {
   } finally {
     clearTimeout(timer);
   }
-  const bilan = analyse(xml);
+  return xml;
+}
+
+async function check() {
+  const bilan = analyse(await lireFlux());
   // Un flux national sans AUCUN message n'existe pas (plusieurs centaines par jour) :
   // c'est une panne, pas un réseau sans grève.
   if (bilan.total === 0) throw new Error('Flux SNCF vide : panne probable');
@@ -129,4 +134,7 @@ async function check() {
   return result;
 }
 
-module.exports = { id: 'sncf-perturbations', check, loadRef, dumpRef, _analyse: analyse, _toResult: toResult };
+module.exports = {
+  id: 'sncf-perturbations', check, loadRef, dumpRef, _analyse: analyse, _toResult: toResult,
+  lireFlux, tag, fr, REGIONS, GREVE_RE,
+};
