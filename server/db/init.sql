@@ -5288,3 +5288,20 @@ INSERT INTO source_states (source_id) SELECT 'tgv-max'
 WHERE NOT EXISTS (SELECT 1 FROM source_states WHERE source_id = 'tgv-max');
 UPDATE sources SET description_long = 'Prévenu dès qu''un train direct a une place à 0 € pour les abonnés MAX JEUNE et MAX SENIOR, puis si un autre train s''ouvre. Un relevé par jour, vers 8 h 30, jusqu''à 30 jours avant le départ. Données SNCF Voyageurs via Train Nomade (ODbL).'
  WHERE id = 'tgv-max' AND description_long IS NULL;
+
+-- ================================================================
+-- Grève dans mes transports (29/12/2026). Source PARAMÉTRÉE : région TER ou réseau.
+-- Règles et zones : server/sources/greve-mes-transports.js (params_schema ci-dessous = même
+-- liste, vérifié par scripts/test-greve-mes-transports.js).
+-- Insérée en statut 'review' : la publication reste une décision admin.
+-- ================================================================
+INSERT INTO sources (id, name, subtitle, description, type, badge, requires_confirmation, categories, display_order, status)
+SELECT 'greve-mes-transports', 'Grève dans mes transports', 'TER et réseaux urbains',
+  'Une grève est annoncée dans votre région TER ou sur votre réseau : prévenu, souvent la veille.',
+  'internal', 'official', false, ARRAY['transports', 'greves', 'trains', 'transports-en-commun'], 34, 'review'
+WHERE NOT EXISTS (SELECT 1 FROM sources WHERE id = 'greve-mes-transports');
+UPDATE sources SET params_schema = '[{"key":"zone","label":"Région TER ou réseau","type":"enum","values":[{"value":"ter-auvergne-rhone-alpes","label":"TER Auvergne-Rhône-Alpes"},{"value":"ter-bourgogne-franche-comte","label":"TER Bourgogne-Franche-Comté"},{"value":"ter-bretagne","label":"TER Bretagne"},{"value":"ter-centre-val-de-loire","label":"TER Centre-Val de Loire"},{"value":"ter-grand-est","label":"TER Grand Est"},{"value":"ter-hauts-de-france","label":"TER Hauts-de-France"},{"value":"ter-normandie","label":"TER Normandie"},{"value":"ter-nouvelle-aquitaine","label":"TER Nouvelle-Aquitaine"},{"value":"ter-occitanie","label":"TER Occitanie"},{"value":"ter-pays-de-la-loire","label":"TER Pays de la Loire"},{"value":"ter-provence-alpes-cote-d-azur","label":"TER Provence-Alpes-Côte d''Azur"},{"value":"aix-les-bains","label":"Aix-les-Bains (Ondéa)"},{"value":"aix-marseille","label":"Aix-Marseille-Provence (RTM et métropole)"},{"value":"angers","label":"Angers (Irigo)"},{"value":"annemasse","label":"Annemasse (TAC)"},{"value":"bordeaux","label":"Bordeaux (TBM)"},{"value":"boulogne-sur-mer","label":"Boulogne-sur-Mer (Marinéo)"},{"value":"bourges","label":"Bourges (AggloBus)"},{"value":"brest","label":"Brest (Bibus)"},{"value":"la-roche-sur-yon","label":"La Roche-sur-Yon (Impulsyon)"},{"value":"le-havre","label":"Le Havre (LiA)"},{"value":"lorient","label":"Lorient (Izilo)"},{"value":"mulhouse","label":"Mulhouse (Soléa)"},{"value":"nantes","label":"Nantes (Naolib)"},{"value":"pays-de-la-loire","label":"Pays de la Loire (cars Aléop)"},{"value":"quimper","label":"Quimper (Qub)"},{"value":"rennes","label":"Rennes (STAR)"},{"value":"toulon","label":"Toulon (Mistral)"},{"value":"toulouse","label":"Toulouse (Tisséo)"},{"value":"vienne","label":"Vienne (L''va)"},{"value":"vierzon","label":"Vierzon (Le Vib'')"}],"multiple":true,"required":true,"default":null}]'::jsonb WHERE id = 'greve-mes-transports';
+INSERT INTO source_states (source_id) SELECT 'greve-mes-transports'
+WHERE NOT EXISTS (SELECT 1 FROM source_states WHERE source_id = 'greve-mes-transports');
+UPDATE sources SET description_long = 'Prévenu quand la SNCF ou votre réseau annonce une grève, une seule fois par mouvement. Un train isolé ne déclenche rien. Île-de-France et Lyon ne sont pas encore couverts. Données ouvertes de SNCF Voyageurs et des réseaux.'
+ WHERE id = 'greve-mes-transports' AND description_long IS NULL;
